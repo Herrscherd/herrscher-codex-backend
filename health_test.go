@@ -216,6 +216,19 @@ func TestProbeDeepFailedTurnIsDownWhenLimitsAreLeft(t *testing.T) {
 	}
 }
 
+func TestProbeDeepFailedTurnIsDownWhenThePlanHasNoWindow(t *testing.T) {
+	fake := installFakeCodex(t)
+	fake.write(t, "exec.jsonl", `{"type":"turn.failed","error":{"message":"model not supported"}}`)
+	fake.write(t, "exec.exit", "1")
+	fake.write(t, "ratelimits.json", `{"id":1,"result":{"rateLimits":{"limitId":"codex","planType":"plus"}}}`)
+	access := fake.access("")
+	access.Deep = true
+	report := probe(t.Context(), access)
+	if report.State != contracts.HealthDown || reason(report.Detail) != reasonTurnFailed {
+		t.Fatalf("report = %+v, want down and turn failed", report)
+	}
+}
+
 func TestProbeDeepWithoutATurnEventIsDown(t *testing.T) {
 	fake := installFakeCodex(t)
 	fake.write(t, "exec.jsonl", "not json")

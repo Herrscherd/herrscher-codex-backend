@@ -56,7 +56,7 @@ func (t probeTarget) limits(ctx context.Context) (contracts.LimitReport, error) 
 			return err
 		}
 		if err := json.Unmarshal(raw, &response); err != nil {
-			return fmt.Errorf("decode %s: %w", rateLimitsMethod, err)
+			return fmt.Errorf("%w: decode %s: %w", contracts.ErrLimitsUnavailable, rateLimitsMethod, err)
 		}
 		return nil
 	})

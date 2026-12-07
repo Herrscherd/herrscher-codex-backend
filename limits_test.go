@@ -87,12 +87,23 @@ func TestPlanNameMapsTheVendorPlanTypes(t *testing.T) {
 	}
 }
 
-func TestLimitsUnavailableWhenCodexRefusesTheRead(t *testing.T) {
-	fake := installFakeCodex(t)
-	fake.write(t, "ratelimits.json", `{"id":1,"error":{"code":-32600,"message":"codex account authentication required to read rate limits"}}`)
-	_, err := readLimits(t.Context(), fake.access(""))
-	if !errors.Is(err, contracts.ErrLimitsUnavailable) {
-		t.Fatalf("err = %v, want ErrLimitsUnavailable", err)
+func TestLimitsUnavailableWhenTheReadFails(t *testing.T) {
+	tests := []struct {
+		name     string
+		response string
+	}{
+		{name: "refused", response: `{"id":1,"error":{"code":-32600,"message":"codex account authentication required to read rate limits"}}`},
+		{name: "undecodable", response: `{"id":1,"result":"not a rate limits response"}`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fake := installFakeCodex(t)
+			fake.write(t, "ratelimits.json", test.response)
+			_, err := readLimits(t.Context(), fake.access(""))
+			if !errors.Is(err, contracts.ErrLimitsUnavailable) {
+				t.Fatalf("err = %v, want ErrLimitsUnavailable", err)
+			}
+		})
 	}
 }
 

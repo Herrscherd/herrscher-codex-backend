@@ -384,9 +384,10 @@ Enterprise, `edu` Edu. `unknown` or an absent `planType` gives an empty `Plan`;
 any other value is returned with its first letter capitalised. A plan without
 quota gives a report with its `Plan` and no `Limits`. A refusal of the app-server
 (seen for an account that is not logged in; an account on an API key is expected
-to be refused the same way), or a response naming neither a plan nor a known
-window, returns `contracts.ErrLimitsUnavailable`. Failing to start the binary is
-an ordinary error.
+to be refused the same way), a response that does not decode as a rate limits
+result, or a response naming neither a plan nor a known window, returns
+`contracts.ErrLimitsUnavailable`. Failing to start the binary is an ordinary
+error.
 
 The event stream of the app-server reports token usage per thread
 (`thread/tokenUsage/updated`) without naming the model, so the backend fills no
