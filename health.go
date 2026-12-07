@@ -188,8 +188,8 @@ func probeTurnOf(output string) probeTurn {
 }
 
 func (t probeTarget) failedTurn(ctx context.Context, latency time.Duration) contracts.ProbeReport {
-	limits, err := t.limits(ctx)
-	if err == nil && slices.ContainsFunc(limits, func(limit contracts.Limit) bool { return limit.UsedPercent >= fullyUsedPercent }) {
+	report, err := t.limits(ctx)
+	if err == nil && slices.ContainsFunc(report.Limits, func(limit contracts.Limit) bool { return limit.UsedPercent >= fullyUsedPercent }) {
 		return contracts.ProbeReport{State: contracts.HealthDegraded, Latency: latency, Detail: contracts.Notice{Code: contracts.CodeHealthRateLimited}}
 	}
 	return withLatency(unreachable(contracts.HealthDown, reasonTurnFailed), latency)

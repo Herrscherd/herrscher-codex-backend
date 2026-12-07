@@ -13,13 +13,16 @@ import (
 func TestLimitsReadsThePlanWindowsUnderTheProfileHome(t *testing.T) {
 	fake := installFakeCodex(t)
 	fake.write(t, "ratelimits.json", `{"id":1,"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":100,"windowDurationMins":43200,"resetsAt":1796083651},"secondary":null,"planType":"go","rateLimitReachedType":"rate_limit_reached"},"rateLimitsByLimitId":{"codex":{"limitId":"codex","limitName":null,"primary":{"usedPercent":100,"windowDurationMins":43200,"resetsAt":1796083651},"secondary":null}},"rateLimitResetCredits":{"availableCount":2,"credits":null}}}`)
-	limits, err := readLimits(t.Context(), fake.access("/profiles/work"))
+	report, err := readLimits(t.Context(), fake.access("/profiles/work"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if report.Plan != "Go" {
+		t.Fatalf("plan = %q, want Go", report.Plan)
+	}
 	want := []contracts.Limit{{Window: contracts.LimitMonthly, UsedPercent: 100, ResetsAt: time.Unix(1796083651, 0), Span: 30 * 24 * time.Hour}}
-	if !slices.Equal(limits, want) {
-		t.Fatalf("limits = %+v, want %+v", limits, want)
+	if !slices.Equal(report.Limits, want) {
+		t.Fatalf("limits = %+v, want %+v", report.Limits, want)
 	}
 	if calls := fake.read(t, "calls"); calls != "app-server --listen stdio://|CODEX_HOME=/profiles/work\n" {
 		t.Fatalf("calls = %q, want one app-server under the profile home", calls)
@@ -29,7 +32,7 @@ func TestLimitsReadsThePlanWindowsUnderTheProfileHome(t *testing.T) {
 func TestLimitsScopesEveryBucketButTheAccountOne(t *testing.T) {
 	fake := installFakeCodex(t)
 	fake.write(t, "ratelimits.json", `{"id":1,"result":{"rateLimits":{},"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":12,"windowDurationMins":300},"secondary":{"usedPercent":130,"windowDurationMins":10080}},"codex_spark":{"limitId":"codex_spark","limitName":"Spark","primary":{"usedPercent":-4,"windowDurationMins":300}},"codex_other":{"limitId":"codex_other","primary":{"usedPercent":5,"windowDurationMins":60}}}}}`)
-	limits, err := readLimits(t.Context(), fake.access(""))
+	report, err := readLimits(t.Context(), fake.access(""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,8 +41,49 @@ func TestLimitsScopesEveryBucketButTheAccountOne(t *testing.T) {
 		{Window: contracts.LimitWeekly, UsedPercent: 100, Span: 7 * 24 * time.Hour},
 		{Window: contracts.LimitFiveHour, Scope: "codex_spark", UsedPercent: 0, Span: 5 * time.Hour},
 	}
-	if !slices.Equal(limits, want) {
-		t.Fatalf("limits = %+v, want %+v", limits, want)
+	if !slices.Equal(report.Limits, want) {
+		t.Fatalf("limits = %+v, want %+v", report.Limits, want)
+	}
+}
+
+func TestPlanWithoutQuotaIsAReportWithoutLimits(t *testing.T) {
+	fake := installFakeCodex(t)
+	fake.write(t, "ratelimits.json", `{"id":1,"result":{"rateLimits":{"limitId":"codex","primary":null,"secondary":null,"planType":"plus"}}}`)
+	report, err := readLimits(t.Context(), fake.access(""))
+	if err != nil {
+		t.Fatalf("err = %v, want a report", err)
+	}
+	if report.Plan != "Plus" || len(report.Limits) != 0 {
+		t.Fatalf("report = %+v, want plan Plus without limits", report)
+	}
+}
+
+func TestPlanNameMapsTheVendorPlanTypes(t *testing.T) {
+	tests := []struct {
+		planType string
+		want     string
+	}{
+		{"", ""},
+		{"unknown", ""},
+		{"free", "Free"},
+		{"go", "Go"},
+		{"plus", "Plus"},
+		{"pro", "Pro"},
+		{"prolite", "Pro Lite"},
+		{"promax", "Pro Max"},
+		{"team", "Business"},
+		{"business", "Business"},
+		{"self_serve_business_usage_based", "Business"},
+		{"enterprise", "Enterprise"},
+		{"edu", "Edu"},
+		{"gold", "Gold"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.planType, func(t *testing.T) {
+			if got := planName(tt.planType); got != tt.want {
+				t.Fatalf("planName(%q) = %q, want %q", tt.planType, got, tt.want)
+			}
+		})
 	}
 }
 

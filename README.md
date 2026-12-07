@@ -376,10 +376,17 @@ window of any other length is skipped. `usedPercent` is clamped to 0 to 100,
 `resetsAt` (Unix seconds) becomes `ResetsAt` and the duration becomes `Span`.
 The `codex` bucket is the whole account, so its scope is empty; any other
 bucket is scoped by its stable `limitId` (`codex_spark`), never by its display
-name. A refusal of the app-server (seen for an account that is not logged in;
-an account on an API key is expected to be refused the same way) and a
-response with no known window both return `contracts.ErrLimitsUnavailable`.
-Failing to start the binary is an ordinary error.
+name. The `Plan` of the returned `contracts.LimitReport` comes from the
+`planType` of the `rateLimits` bucket, written as the vendor writes the plan:
+`free` Free, `go` Go, `plus` Plus, `pro` Pro, `prolite` Pro Lite, `promax` Pro
+Max, `team`, `business` and every `self_serve_business_*` Business, `enterprise`
+Enterprise, `edu` Edu. `unknown` or an absent `planType` gives an empty `Plan`;
+any other value is returned with its first letter capitalised. A plan without
+quota gives a report with its `Plan` and no `Limits`. A refusal of the app-server
+(seen for an account that is not logged in; an account on an API key is expected
+to be refused the same way), or a response naming neither a plan nor a known
+window, returns `contracts.ErrLimitsUnavailable`. Failing to start the binary is
+an ordinary error.
 
 The event stream of the app-server reports token usage per thread
 (`thread/tokenUsage/updated`) without naming the model, so the backend fills no
