@@ -7,18 +7,22 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
 const (
-	rateLimitsMethod  = "account/rateLimits/read"
-	accountLimitID    = "codex"
-	fiveHourSpan      = 5 * time.Hour
-	weekSpan          = 7 * 24 * time.Hour
-	shortestMonthSpan = 28 * 24 * time.Hour
-	longestMonthSpan  = 31 * 24 * time.Hour
+	rateLimitsMethod      = "account/rateLimits/read"
+	accountLimitID        = "codex"
+	selfServeBusinessType = "self_serve_business_"
+	fiveHourSpan          = 5 * time.Hour
+	weekSpan              = 7 * 24 * time.Hour
+	shortestMonthSpan     = 28 * 24 * time.Hour
+	longestMonthSpan      = 31 * 24 * time.Hour
 )
 
 type rateLimitsResponse struct {
@@ -29,6 +33,7 @@ type rateLimitsResponse struct {
 type rateLimitSnapshot struct {
 	LimitID   string           `json:"limitId"`
 	LimitName string           `json:"limitName"`
+	PlanType  string           `json:"planType"`
 	Primary   *rateLimitWindow `json:"primary"`
 	Secondary *rateLimitWindow `json:"secondary"`
 }
@@ -39,11 +44,11 @@ type rateLimitWindow struct {
 	ResetsAt           int64   `json:"resetsAt"`
 }
 
-func readLimits(ctx context.Context, access contracts.ProbeAccess) ([]contracts.Limit, error) {
+func readLimits(ctx context.Context, access contracts.ProbeAccess) (contracts.LimitReport, error) {
 	return probeTargetOf(access).limits(ctx)
 }
 
-func (t probeTarget) limits(ctx context.Context) ([]contracts.Limit, error) {
+func (t probeTarget) limits(ctx context.Context) (contracts.LimitReport, error) {
 	var response rateLimitsResponse
 	err := callAppServer(ctx, t.argv, t.env, func(session *rpcSession) error {
 		raw, err := session.request(appServerCallID, rateLimitsMethod, map[string]any{"excludeResetCreditDetails": true})
@@ -56,16 +61,50 @@ func (t probeTarget) limits(ctx context.Context) ([]contracts.Limit, error) {
 		return nil
 	})
 	if errors.Is(err, errCodexRPC) {
-		return nil, fmt.Errorf("%w: %w", contracts.ErrLimitsUnavailable, err)
+		return contracts.LimitReport{}, fmt.Errorf("%w: %w", contracts.ErrLimitsUnavailable, err)
 	}
 	if err != nil {
-		return nil, err
+		return contracts.LimitReport{}, err
 	}
-	limits := response.limits()
-	if len(limits) == 0 {
-		return nil, contracts.ErrLimitsUnavailable
+	report := response.report()
+	if report.Plan == "" && len(report.Limits) == 0 {
+		return contracts.LimitReport{}, contracts.ErrLimitsUnavailable
 	}
-	return limits, nil
+	return report, nil
+}
+
+func (r rateLimitsResponse) report() contracts.LimitReport {
+	return contracts.LimitReport{Plan: planName(r.RateLimits.PlanType), Limits: r.limits()}
+}
+
+func planName(planType string) string {
+	switch planType {
+	case "", "unknown":
+		return ""
+	case "free":
+		return "Free"
+	case "go":
+		return "Go"
+	case "plus":
+		return "Plus"
+	case "pro":
+		return "Pro"
+	case "prolite":
+		return "Pro Lite"
+	case "promax":
+		return "Pro Max"
+	case "team", "business":
+		return "Business"
+	case "enterprise":
+		return "Enterprise"
+	case "edu":
+		return "Edu"
+	}
+	if strings.HasPrefix(planType, selfServeBusinessType) {
+		return "Business"
+	}
+	first, size := utf8.DecodeRuneInString(planType)
+	return string(unicode.ToUpper(first)) + planType[size:]
 }
 
 func (r rateLimitsResponse) limits() []contracts.Limit {
