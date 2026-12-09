@@ -50,7 +50,7 @@ one of the declared, env-backed settings.
 per message, and additionally exports `DCTL_MSG`, `DCTL_AUTHOR`,
 `DCTL_MESSAGE_ID`, `DCTL_CHANNEL` and `DCTL_ATTACHMENTS` to the child.
 
-Both modes run headless with `sandbox_mode="workspace-write"` and the `gateway`
+Both modes run headless with `sandbox_mode="workspace-write"` and the `herrscher`
 MCP auto-approved. An ungated session runs `approval_policy="never"`; a gated one
 runs `on-request` and answers each approval (see [Approvals](#approvals)). Any
 `--model` or `--effort` inside `CODEX_CMD` is lifted out of the argv and sent as a
