@@ -195,7 +195,7 @@ func appServerArgv(base []string, gated bool) []string {
 	argv = append(argv,
 		"-c", `approval_policy="`+approvalPolicy(gated)+`"`,
 		"-c", `sandbox_mode="workspace-write"`,
-		"-c", `mcp_servers.neublox.default_tools_approval_mode="approve"`,
+		"-c", `mcp_servers.herrscher.default_tools_approval_mode="approve"`,
 	)
 	return append(argv, "app-server", "--listen", "stdio://")
 }

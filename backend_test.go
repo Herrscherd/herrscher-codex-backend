@@ -80,7 +80,7 @@ func TestRunCmdSendsThePromptOnStdin(t *testing.T) {
 	}
 }
 
-func TestExecArgsApproveOnlyNeubloxMCPForNonInteractiveTurns(t *testing.T) {
+func TestExecArgsApproveOnlyHostMCPForNonInteractiveTurns(t *testing.T) {
 	got := execArgs(
 		[]string{"codex", "--profile", "dev"},
 		"gpt-5.6-terra",
@@ -91,7 +91,7 @@ func TestExecArgsApproveOnlyNeubloxMCPForNonInteractiveTurns(t *testing.T) {
 		"exec", "--json",
 		"-c", `approval_policy="never"`,
 		"-c", `sandbox_mode="workspace-write"`,
-		"-c", `mcp_servers.neublox.default_tools_approval_mode="approve"`,
+		"-c", `mcp_servers.herrscher.default_tools_approval_mode="approve"`,
 		"--model", "gpt-5.6-terra",
 		"-c", "model_reasoning_effort=medium",
 	}

@@ -13,6 +13,25 @@ import (
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
+func writeGatewayHome(dir, baseURL string) (string, error) {
+	home, err := os.MkdirTemp(dir, "codex-home-*")
+	if err != nil {
+		return "", err
+	}
+	preparation, err := gatewayRoute{}.PrepareGateway(context.Background(), contracts.GatewayRoute{
+		BaseURL:    baseURL,
+		Token:      "test-token",
+		SessionDir: home,
+	})
+	if err != nil {
+		return "", discardGatewayHome(home, err)
+	}
+	if _, err := contracts.ApplyGatewayPreparation(home, preparation, nil); err != nil {
+		return "", discardGatewayHome(home, err)
+	}
+	return home, nil
+}
+
 func TestGatewayConfigDeclaresResponsesWireAPI(t *testing.T) {
 	got := gatewayConfigTOML("https://gw.example/openai")
 	if !strings.Contains(got, `wire_api = "responses"`) {
@@ -28,7 +47,7 @@ func TestGatewayConfigDeclaresResponsesWireAPI(t *testing.T) {
 
 func TestGatewayConfigNeverEmbedsTheToken(t *testing.T) {
 	got := gatewayConfigTOML("https://gw.example/openai")
-	if !strings.Contains(got, `env_key = "NEUBLOX_TOKEN"`) {
+	if !strings.Contains(got, `env_key = "CODEX_GATEWAY_TOKEN"`) {
 		t.Fatalf("config does not reference the token by env_key:\n%s", got)
 	}
 	if strings.Contains(strings.ToLower(got), "token =") {
@@ -46,7 +65,7 @@ func TestWriteGatewayHomeCreatesReadableConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("config.toml unreadable: %v", err)
 	}
-	if !strings.Contains(string(b), "model_providers.neublox") {
+	if !strings.Contains(string(b), "model_providers.gateway") {
 		t.Fatalf("config.toml content unexpected:\n%s", b)
 	}
 }
@@ -144,8 +163,8 @@ func TestGatewayRouteSetsCodexHome(t *testing.T) {
 		Kind: "oneshot",
 		Cmd:  path,
 		Env: map[string]string{
-			"OPENAI_BASE_URL": "https://gw.example/openai",
-			"NEUBLOX_TOKEN":   "probe-token",
+			"OPENAI_BASE_URL":     "https://gw.example/openai",
+			"CODEX_GATEWAY_TOKEN": "probe-token",
 		},
 	})
 	if err != nil {
@@ -183,8 +202,8 @@ func TestOneShotResponderCloseRemovesGatewayHome(t *testing.T) {
 		Kind: "oneshot",
 		Cmd:  path,
 		Env: map[string]string{
-			"OPENAI_BASE_URL": "https://gw.example/openai",
-			"NEUBLOX_TOKEN":   "probe-token",
+			"OPENAI_BASE_URL":     "https://gw.example/openai",
+			"CODEX_GATEWAY_TOKEN": "probe-token",
 		},
 	})
 	if err != nil {
@@ -258,8 +277,8 @@ func TestNativeRouteLeavesCodexHomeUnset(t *testing.T) {
 
 func TestFailingNewBackendLeavesNoGatewayHome(t *testing.T) {
 	gatewayEnv := map[string]string{
-		contracts.EnvOpenAIBaseURL: "https://gw.example/openai",
-		contracts.EnvNeubloxToken:  "probe-token",
+		envGatewayBaseURL: "https://gw.example/openai",
+		envGatewayToken:   "probe-token",
 	}
 	for _, tc := range []struct {
 		name string
@@ -300,9 +319,9 @@ func TestNewBackendRefusesGatewayBaseURLWithoutToken(t *testing.T) {
 		{"blank token", "   "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := map[string]string{contracts.EnvOpenAIBaseURL: "https://gw.example"}
+			env := map[string]string{envGatewayBaseURL: "https://gw.example"}
 			if tc.token != "" {
-				env[contracts.EnvNeubloxToken] = tc.token
+				env[envGatewayToken] = tc.token
 			}
 			if _, err := NewBackend(context.Background(), Config{Kind: "oneshot", Cmd: "codex", Env: env}); err == nil {
 				t.Fatal("NewBackend accepted a gateway base URL with no token")
@@ -316,8 +335,8 @@ func TestNewBackendRefusesGatewayBaseURLWithoutToken(t *testing.T) {
 
 func TestNewBackendAcceptsGatewayPair(t *testing.T) {
 	b, err := NewBackend(context.Background(), Config{Kind: "oneshot", Cmd: "codex", Env: map[string]string{
-		contracts.EnvOpenAIBaseURL: "https://gw.example",
-		contracts.EnvNeubloxToken:  "tok",
+		envGatewayBaseURL: "https://gw.example",
+		envGatewayToken:   "tok",
 	}})
 	if err != nil {
 		t.Fatalf("NewBackend refused a complete gateway pair: %v", err)

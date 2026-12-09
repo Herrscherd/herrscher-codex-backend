@@ -59,12 +59,12 @@ func discardGatewayHome(gatewayHome string, err error) error {
 }
 
 func checkGatewayPair(env map[string]string) error {
-	if env[contracts.EnvOpenAIBaseURL] == "" {
+	if env[envGatewayBaseURL] == "" {
 		return nil
 	}
-	if strings.TrimSpace(env[contracts.EnvNeubloxToken]) == "" {
+	if strings.TrimSpace(env[envGatewayToken]) == "" {
 		return fmt.Errorf("%w: %s is set without %s; the session would run on the machine's own subscription while being routed through the gateway",
-			errGatewayPairRefused, contracts.EnvOpenAIBaseURL, contracts.EnvNeubloxToken)
+			errGatewayPairRefused, envGatewayBaseURL, envGatewayToken)
 	}
 	return nil
 }
@@ -75,17 +75,16 @@ func NewBackend(ctx context.Context, cfg Config) (contracts.Backend, error) {
 		return nil, err
 	}
 	var gatewayHome string
-	if base := cfg.Env[contracts.EnvOpenAIBaseURL]; base != "" {
-		home, err := writeGatewayHome(os.TempDir(), base)
+	if cfg.Env[envGatewayBaseURL] != "" {
+		home, err := os.MkdirTemp(os.TempDir(), "codex-home-*")
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("codex gateway home: %w", err)
 		}
 		gatewayHome = home
-		env := make(map[string]string, len(cfg.Env)+1)
-		for k, v := range cfg.Env {
-			env[k] = v
+		env, err := applyGatewayRoute(ctx, home, cfg.Env)
+		if err != nil {
+			return nil, discardGatewayHome(home, err)
 		}
-		env["CODEX_HOME"] = home
 		cfg.Env = env
 	}
 	fail := func(err error) (contracts.Backend, error) {
@@ -251,7 +250,7 @@ func execArgs(fields []string, model, effort string) []string {
 		"exec", "--json",
 		"-c", `approval_policy="never"`,
 		"-c", `sandbox_mode="workspace-write"`,
-		"-c", `mcp_servers.neublox.default_tools_approval_mode="approve"`,
+		"-c", `mcp_servers.herrscher.default_tools_approval_mode="approve"`,
 	)
 	if model != "" {
 		args = append(args, "--model", model)

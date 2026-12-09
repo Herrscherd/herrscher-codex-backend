@@ -94,7 +94,7 @@ func TestOneShotKeepsItsOwnVariables(t *testing.T) {
 }
 
 func TestStreamSpawnAppliesInjectedEnv(t *testing.T) {
-	const probeVar = "NEUBLOX_STREAM_PROBE"
+	const probeVar = "CODEX_STREAM_PROBE"
 
 	t.Run("injected value reaches the child", func(t *testing.T) {
 		dir := t.TempDir()
