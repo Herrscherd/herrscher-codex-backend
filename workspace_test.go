@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
@@ -69,6 +70,25 @@ func TestWorkspaceForwardsNamedEnvironmentToCommandServer(t *testing.T) {
 		"command = \"/usr/bin/herrscher\"\n" +
 		"env_vars = [\"HERRSCHER_SESSION\", \"HERRSCHER_SESSION_TOKEN\"]\n" +
 		"args = [\"mcp\", \"relay\", \"docs\", \"https://x\"]\n"
+	if got := readWorkspaceFile(t, dir, ".codex/config.toml"); got != want {
+		t.Fatalf("config.toml =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestWorkspaceGivesACommandServerItsToolTimeoutInWholeSeconds(t *testing.T) {
+	dir := prepareWorkspaceIn(t, contracts.Workspace{
+		Servers: []contracts.MCPServer{
+			{Name: "slow", Command: "/usr/bin/slow", ToolTimeout: 35 * time.Minute},
+			{Name: "brief", Command: "/usr/bin/brief", ToolTimeout: 1500 * time.Millisecond},
+		},
+	})
+	want := "[mcp_servers.slow]\n" +
+		"command = \"/usr/bin/slow\"\n" +
+		"tool_timeout_sec = 2100\n" +
+		"\n" +
+		"[mcp_servers.brief]\n" +
+		"command = \"/usr/bin/brief\"\n" +
+		"tool_timeout_sec = 2\n"
 	if got := readWorkspaceFile(t, dir, ".codex/config.toml"); got != want {
 		t.Fatalf("config.toml =\n%s\nwant\n%s", got, want)
 	}

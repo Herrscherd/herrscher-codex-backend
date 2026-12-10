@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
@@ -73,11 +75,11 @@ func writeConfig(root *os.Root, servers []contracts.MCPServer) error {
 
 func renderMCPServers(servers []contracts.MCPServer) (string, error) {
 	tables := make([]string, 0, len(servers))
-	for _, server := range servers {
-		if server.Disabled {
+	for idx := range servers {
+		if servers[idx].Disabled {
 			continue
 		}
-		table, err := mcpServerTable(server)
+		table, err := mcpServerTable(&servers[idx])
 		if err != nil {
 			return "", err
 		}
@@ -86,7 +88,7 @@ func renderMCPServers(servers []contracts.MCPServer) (string, error) {
 	return strings.Join(tables, "\n"), nil
 }
 
-func mcpServerTable(server contracts.MCPServer) (string, error) {
+func mcpServerTable(server *contracts.MCPServer) (string, error) {
 	if server.Command == "" {
 		if server.URL != "" {
 			return "", fmt.Errorf("%w: %s", ErrWorkspaceTransport, server.Name)
@@ -99,6 +101,9 @@ func mcpServerTable(server contracts.MCPServer) (string, error) {
 	}
 	if len(server.Args) > 0 {
 		lines = append(lines, "args = "+tomlArray(server.Args))
+	}
+	if server.ToolTimeout > 0 {
+		lines = append(lines, "tool_timeout_sec = "+strconv.FormatInt(int64((server.ToolTimeout+time.Second-1)/time.Second), 10))
 	}
 	if len(server.Env) == 0 {
 		return strings.Join(lines, "\n") + "\n", nil
