@@ -85,6 +85,7 @@ func TestExecArgsApproveOnlyHostMCPForNonInteractiveTurns(t *testing.T) {
 		[]string{"codex", "--profile", "dev"},
 		"gpt-5.6-terra",
 		"medium",
+		approvedSelfTools(),
 	)
 	want := []string{
 		"--profile", "dev",

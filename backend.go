@@ -204,7 +204,7 @@ func runCmd(ctx context.Context, cmdStr, model, effort, dir string, verbose bool
 		return "", errEmptyCommand
 	}
 	content := withContext(prompt.Context, withAttachments(prompt.Content, prompt.Attachments))
-	args := append(execArgs(fields, model, effort), stdinPromptArg)
+	args := append(execArgs(fields, model, effort, selfToolsArgs(dir, env)), stdinPromptArg)
 	cmd := exec.CommandContext(ctx, fields[0], args...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(content)
@@ -223,9 +223,14 @@ func runCmd(ctx context.Context, cmdStr, model, effort, dir string, verbose bool
 	}
 	out, err := cmd.Output()
 	if err != nil {
-		return parseExecOutput(string(out)), &execError{cause: err, stderr: strings.TrimSpace(errBuf.String())}
+		return parseExecOutput(string(out)), &execError{cause: err, stderr: cleanStderr(dir, env, errBuf.String())}
 	}
 	return parseExecOutput(string(out)), nil
+}
+
+func cleanStderr(dir string, env map[string]string, text string) string {
+	redact := newRedactor(dir, env)
+	return redact.cleanText(text)
 }
 
 type execError struct {
@@ -244,14 +249,14 @@ func (e *execError) Unwrap() error {
 	return e.cause
 }
 
-func execArgs(fields []string, model, effort string) []string {
+func execArgs(fields []string, model, effort string, selfTools []string) []string {
 	args := append([]string{}, fields[1:]...)
 	args = append(args,
 		"exec", "--json",
 		"-c", `approval_policy="never"`,
 		"-c", `sandbox_mode="workspace-write"`,
-		"-c", `mcp_servers.herrscher.default_tools_approval_mode="approve"`,
 	)
+	args = append(args, selfTools...)
 	if model != "" {
 		args = append(args, "--model", model)
 	}

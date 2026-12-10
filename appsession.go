@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -141,14 +142,14 @@ func (s *appSession) initialize(resume string) error {
 
 func startAppSession(lifetimeCtx, turnCtx context.Context, base []string, model, effort, dir string, verbose bool, resume string, env map[string]string, approvals *approver) (*appSession, error) {
 	approvals = approvalsForTurn(turnCtx, approvals)
-	argv := appServerArgv(base, approvals != nil)
+	argv := appServerArgv(base, approvals != nil, selfToolsArgs(dir, env))
 	cmd := exec.CommandContext(lifetimeCtx, argv[0], argv[1:]...)
 	cmd.Dir = dir
 	cmd.Env = contracts.MergeEnv(os.Environ(), env)
+	stderr := newChildLog(dir, env)
+	cmd.Stderr = stderr
 	if verbose {
-		cmd.Stderr = os.Stderr
-	} else {
-		cmd.Stderr = io.Discard
+		cmd.Stderr = io.MultiWriter(os.Stderr, stderr)
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -168,12 +169,21 @@ func startAppSession(lifetimeCtx, turnCtx context.Context, base []string, model,
 	session.dir = dir
 	session.approvalsIfGated = approvals
 	if err := session.initializeWithinTurn(turnCtx, resume); err != nil {
-		if closeErr := session.Close(); closeErr != nil {
-			return nil, errors.Join(err, closeErr)
+		closeErr := session.Close()
+		failure := startFailure(err, stderr.text())
+		if closeErr != nil {
+			return nil, errors.Join(failure, closeErr)
 		}
-		return nil, err
+		return nil, failure
 	}
 	return session, nil
+}
+
+func startFailure(cause error, stderr string) error {
+	if stderr == "" || isContextError(cause) {
+		return cause
+	}
+	return fmt.Errorf("codex app-server: %w: %s", cause, stderr)
 }
 
 func (s *appSession) initializeWithinTurn(ctx context.Context, resume string) error {

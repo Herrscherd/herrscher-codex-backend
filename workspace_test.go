@@ -121,13 +121,29 @@ func TestWorkspaceWritesEmptyConfigWithoutServers(t *testing.T) {
 	}
 }
 
-func TestWorkspaceRefusesURLServer(t *testing.T) {
+func urlAndCommandServers() []contracts.MCPServer {
+	return []contracts.MCPServer{
+		{Name: "remote", URL: "https://example.test/mcp"},
+		{Name: "docs", Command: "docs-mcp"},
+	}
+}
+
+func TestWorkspaceRefusesAURLServerTheHostRequires(t *testing.T) {
 	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), contracts.Workspace{
-		Dir:     t.TempDir(),
-		Servers: []contracts.MCPServer{{Name: "remote", URL: "https://example.test/mcp"}},
+		Dir:            t.TempDir(),
+		RequireServers: true,
+		Servers:        urlAndCommandServers(),
 	})
-	if !errors.Is(err, ErrWorkspaceTransport) {
-		t.Fatalf("err = %v, want ErrWorkspaceTransport", err)
+	refused, ok := errors.AsType[*contracts.UnsupportedServerError](err)
+	if !ok || refused.Server != "remote" || refused.Transport != "http" || refused.Backend != "Codex" {
+		t.Fatalf("err = %v, want the unsupported server named", err)
+	}
+}
+
+func TestWorkspaceLeavesOutAURLServerTheHostDoesNotRequire(t *testing.T) {
+	dir := prepareWorkspaceIn(t, contracts.Workspace{Servers: urlAndCommandServers()})
+	if got, want := readWorkspaceFile(t, dir, ".codex/config.toml"), "[mcp_servers.docs]\ncommand = \"docs-mcp\"\n"; got != want {
+		t.Fatalf("config.toml = %q, want %q", got, want)
 	}
 }
 

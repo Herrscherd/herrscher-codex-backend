@@ -19,6 +19,7 @@ import (
 const (
 	workspaceConfigRelative = codexDirName + "/config.toml"
 	workspaceAgentsRelative = "AGENTS.md"
+	urlTransport            = "http"
 	userNotesHeading        = "\n\n# User\n\n"
 	workspaceFileMode       = 0o600
 	workspaceDirMode        = 0o700
@@ -30,8 +31,6 @@ var (
 	ErrWorkspaceDirEmpty = errors.New("workspace directory is empty")
 	// ErrWorkspaceServer reports an MCP server that declares neither a command nor a URL.
 	ErrWorkspaceServer = errors.New("mcp server declares no command")
-	// ErrWorkspaceTransport reports an MCP server reached by URL, which codex cannot reach.
-	ErrWorkspaceTransport = errors.New("codex reads only command mcp servers")
 	// ErrWorkspacePath reports a workspace file that is not a regular file, such as a link or a folder.
 	ErrWorkspacePath = errors.New("workspace file is not a regular file")
 )
@@ -56,7 +55,7 @@ func (workspacePreparer) PrepareWorkspace(_ context.Context, workspace contracts
 }
 
 func writeWorkspaceFiles(root *os.Root, workspace contracts.Workspace) error {
-	if err := writeConfig(root, workspace.Servers); err != nil {
+	if err := writeConfig(root, workspace); err != nil {
 		return fmt.Errorf("codex config: %w", err)
 	}
 	if err := writeAgents(root, workspace.Instructions); err != nil {
@@ -65,18 +64,18 @@ func writeWorkspaceFiles(root *os.Root, workspace contracts.Workspace) error {
 	return nil
 }
 
-func writeConfig(root *os.Root, servers []contracts.MCPServer) error {
-	content, err := renderMCPServers(servers)
+func writeConfig(root *os.Root, workspace contracts.Workspace) error {
+	content, err := renderMCPServers(workspace.Servers, workspace.RequireServers)
 	if err != nil {
 		return err
 	}
 	return writeWorkspaceFile(root, workspaceConfigRelative, []byte(content))
 }
 
-func renderMCPServers(servers []contracts.MCPServer) (string, error) {
+func renderMCPServers(servers []contracts.MCPServer, required bool) (string, error) {
 	tables := make([]string, 0, len(servers))
 	for idx := range servers {
-		if servers[idx].Disabled {
+		if servers[idx].Disabled || !required && byURL(&servers[idx]) {
 			continue
 		}
 		table, err := mcpServerTable(&servers[idx])
@@ -88,11 +87,15 @@ func renderMCPServers(servers []contracts.MCPServer) (string, error) {
 	return strings.Join(tables, "\n"), nil
 }
 
+func byURL(server *contracts.MCPServer) bool {
+	return server.Command == "" && server.URL != ""
+}
+
 func mcpServerTable(server *contracts.MCPServer) (string, error) {
+	if byURL(server) {
+		return "", &contracts.UnsupportedServerError{Backend: usageName, Server: server.Name, Transport: urlTransport}
+	}
 	if server.Command == "" {
-		if server.URL != "" {
-			return "", fmt.Errorf("%w: %s", ErrWorkspaceTransport, server.Name)
-		}
 		return "", fmt.Errorf("%w: %s", ErrWorkspaceServer, server.Name)
 	}
 	lines := []string{"[mcp_servers." + tomlKey(server.Name) + "]", "command = " + tomlString(server.Command)}

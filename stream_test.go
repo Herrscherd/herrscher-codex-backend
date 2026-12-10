@@ -13,7 +13,7 @@ import (
 )
 
 func TestAppServerArgv(t *testing.T) {
-	got := appServerArgv([]string{"codex", "--profile", "dev"}, false)
+	got := appServerArgv([]string{"codex", "--profile", "dev"}, false, approvedSelfTools())
 	want := []string{
 		"codex", "--profile", "dev",
 		"-c", `approval_policy="never"`,

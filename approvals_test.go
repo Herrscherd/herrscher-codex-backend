@@ -190,7 +190,7 @@ func TestApprovalPolicyFollowsTheGate(t *testing.T) {
 	if got := approvalPolicy(false); got != "never" {
 		t.Fatalf("ungated policy = %q", got)
 	}
-	if !strings.Contains(strings.Join(appServerArgv([]string{"codex"}, true), " "), `approval_policy="on-request"`) {
+	if !strings.Contains(strings.Join(appServerArgv([]string{"codex"}, true, nil), " "), `approval_policy="on-request"`) {
 		t.Fatal("a gated app-server was started with nothing to ask about")
 	}
 }

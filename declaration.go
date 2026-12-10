@@ -43,7 +43,9 @@ func backendDeclaration() *contracts.BackendDeclaration {
 		Transcripts: transcriptFormat{},
 		Workspace:   workspacePreparer{},
 		Owned: contracts.OwnedPaths{
-			Worktree: []string{workspaceConfigRelative, workspaceAgentsRelative},
+			Worktree:    []string{workspaceConfigRelative, workspaceAgentsRelative},
+			Overwritten: []string{workspaceAgentsRelative},
+			IgnoredDirs: []string{codexDirName},
 		},
 	}
 }
