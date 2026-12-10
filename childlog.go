@@ -28,11 +28,19 @@ func newRedactor(dir string, env map[string]string) redactor {
 	made := redactor{
 		name: regexp.MustCompile(`(?i)` + secretNamePieces),
 		shapes: []*regexp.Regexp{
-			regexp.MustCompile(`(?i)bearer\s+\S+`),
-			regexp.MustCompile(`(?i)\b(?:sk|xai|ghp|gho|github_pat)[-_][A-Za-z0-9_-]{8,}`),
-			regexp.MustCompile(`\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]+`),
 			regexp.MustCompile(`://[^/\s@]+@`),
-			regexp.MustCompile(`(?i)[A-Za-z0-9_-]*(?:token|secret|passw|api[_-]?key)[A-Za-z0-9_-]*["']?\s*[=:]\s*\S+`),
+			regexp.MustCompile(`(?i)\b(?:(?:set-)?cookie|(?:proxy-)?authorization)["']?\s*[:=].*`),
+			regexp.MustCompile(`(?i)\bbearer\s+\S+`),
+			regexp.MustCompile(`(?i)\bbasic\s+[A-Za-z0-9+/_-]{8,}=*`),
+			regexp.MustCompile(`(?i)\b(?:sk|xai|gh[pousr]|github_pat|xox[abprs])[-_][A-Za-z0-9_-]{8,}`),
+			regexp.MustCompile(`\b(?:AKIA|ASIA)[A-Z0-9]{16}\b`),
+			regexp.MustCompile(`\bAIza[A-Za-z0-9_-]{20,}`),
+			regexp.MustCompile(`(?i)[?&](?:key|sig|signature|code|auth|session|sid)=[^&\s"']+`),
+			regexp.MustCompile(`(?i)--?[a-z-]*(?:token|secret|passw(?:or)?d|api-?key)\s+(?:"[^"]*"|'[^']*'|\S+)`),
+			regexp.MustCompile(`(?i)\b(?:secret|passw(?:or)?d|api[_ -]?key)\s+is\s*:?\s*(?:"[^"]*"|'[^']*'|\S+)`),
+			regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+`),
+			regexp.MustCompile(`\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]+`),
+			regexp.MustCompile(`(?i)[A-Za-z0-9_-]*(?:token|secret|passw|api[_-]?key)[A-Za-z0-9_-]*["']?\s*[=:]\s*(?:"[^"]*"|'[^']*'|\S+)`),
 		},
 		excerpts: regexp.MustCompile(`^\s*\d*\s*\|`),
 	}
