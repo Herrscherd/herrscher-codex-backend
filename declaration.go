@@ -12,6 +12,7 @@ const (
 	usageName         = "Codex"
 	usageGlyph        = "◎"
 	usageTone         = 0x8fb4ff
+	usageOrder        = 1
 )
 
 func backendDeclaration() *contracts.BackendDeclaration {
@@ -36,6 +37,7 @@ func backendDeclaration() *contracts.BackendDeclaration {
 			Name:  usageName,
 			Glyph: usageGlyph,
 			Tone:  usageTone,
+			Order: usageOrder,
 		},
 		Route: gatewayRoute{},
 	}
