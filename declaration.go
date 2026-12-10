@@ -39,6 +39,7 @@ func backendDeclaration() *contracts.BackendDeclaration {
 			Tone:  usageTone,
 			Order: usageOrder,
 		},
-		Route: gatewayRoute{},
+		Route:       gatewayRoute{},
+		Transcripts: transcriptFormat{},
 	}
 }
