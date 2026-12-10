@@ -7,6 +7,11 @@ const (
 	envGatewayBaseURL = "OPENAI_BASE_URL"
 	envGatewayToken   = "CODEX_GATEWAY_TOKEN"
 	codexDirName      = ".codex"
+	openAIProvider    = "openai"
+	openAIPathSuffix  = "/v1"
+	usageName         = "Codex"
+	usageGlyph        = "◎"
+	usageTone         = 0x8fb4ff
 )
 
 func backendDeclaration() *contracts.BackendDeclaration {
@@ -21,8 +26,16 @@ func backendDeclaration() *contracts.BackendDeclaration {
 			Dir: codexDirName,
 		},
 		Gateway: contracts.GatewayEnv{
-			BaseURLEnv: envGatewayBaseURL,
-			TokenEnv:   envGatewayToken,
+			BaseURLEnv:    envGatewayBaseURL,
+			TokenEnv:      envGatewayToken,
+			Provider:      openAIProvider,
+			BaseURLSuffix: openAIPathSuffix,
+			Auth:          contracts.GatewayAuthBearer,
+		},
+		Usage: contracts.UsageDeclaration{
+			Name:  usageName,
+			Glyph: usageGlyph,
+			Tone:  usageTone,
 		},
 		Route: gatewayRoute{},
 	}

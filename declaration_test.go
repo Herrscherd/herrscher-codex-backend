@@ -33,3 +33,13 @@ func TestGatewayRoutePointsHomeAndTokenAtTheSession(t *testing.T) {
 		t.Fatalf("config.toml lacks the gateway base URL:\n%s", config)
 	}
 }
+
+func TestDeclarationRoutesProviderKeysThroughTheOpenAIPool(t *testing.T) {
+	gateway := backendDeclaration().Gateway
+	if gateway.Provider != openAIProvider || gateway.BaseURLSuffix != openAIPathSuffix || gateway.Auth != contracts.GatewayAuthBearer {
+		t.Fatalf("gateway = %+v, want the openai pool under %s with bearer auth", gateway, openAIPathSuffix)
+	}
+	if usage := backendDeclaration().Usage; usage.Name != usageName || usage.Tone != usageTone {
+		t.Fatalf("usage = %+v, want %s", usage, usageName)
+	}
+}
