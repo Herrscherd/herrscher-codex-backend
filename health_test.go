@@ -75,7 +75,7 @@ func (f fakeCodex) read(tb testing.TB, name string) string {
 func (f fakeCodex) access(codexHome string) contracts.ProbeAccess {
 	return contracts.ProbeAccess{
 		Getenv: func(name string) string {
-			if name == contracts.EnvCodexHome {
+			if name == envCodexHome {
 				return codexHome
 			}
 			return ""
@@ -96,7 +96,7 @@ func reason(notice contracts.Notice) string {
 }
 
 func TestProbeLoggedInIsConnectedUnderTheProfileHome(t *testing.T) {
-	t.Setenv(contracts.EnvCodexHome, "/host/codex")
+	t.Setenv(envCodexHome, "/host/codex")
 	fake := installFakeCodex(t)
 	report := probe(t.Context(), fake.access("/profiles/work"))
 	if report.State != contracts.HealthOK || report.Detail.Code != contracts.CodeHealthConnected || report.Latency <= 0 {
@@ -108,7 +108,7 @@ func TestProbeLoggedInIsConnectedUnderTheProfileHome(t *testing.T) {
 }
 
 func TestProbeNativeAccountDropsAHostCodexHomeTheAccessDoesNotName(t *testing.T) {
-	t.Setenv(contracts.EnvCodexHome, "/host/codex")
+	t.Setenv(envCodexHome, "/host/codex")
 	fake := installFakeCodex(t)
 	probe(t.Context(), fake.access(""))
 	if calls := fake.read(t, "calls"); calls != "login status|CODEX_HOME=\n" {

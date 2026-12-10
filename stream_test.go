@@ -13,12 +13,12 @@ import (
 )
 
 func TestAppServerArgv(t *testing.T) {
-	got := appServerArgv([]string{"codex", "--profile", "dev"}, false)
+	got := appServerArgv([]string{"codex", "--profile", "dev"}, false, approvedSelfTools())
 	want := []string{
 		"codex", "--profile", "dev",
 		"-c", `approval_policy="never"`,
 		"-c", `sandbox_mode="workspace-write"`,
-		"-c", `mcp_servers.neublox.default_tools_approval_mode="approve"`,
+		"-c", `mcp_servers.herrscher.default_tools_approval_mode="approve"`,
 		"app-server", "--listen", "stdio://",
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {

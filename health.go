@@ -53,9 +53,9 @@ func settingOrEnv(config contracts.PluginConfig, key string, getenv func(string)
 }
 
 func profileEnv(getenv func(string) string) []string {
-	homePrefix := contracts.EnvCodexHome + "="
+	homePrefix := envCodexHome + "="
 	env := slices.DeleteFunc(os.Environ(), func(entry string) bool { return strings.HasPrefix(entry, homePrefix) })
-	if home := getenv(contracts.EnvCodexHome); home != "" {
+	if home := getenv(envCodexHome); home != "" {
 		env = append(env, homePrefix+home)
 	}
 	return env

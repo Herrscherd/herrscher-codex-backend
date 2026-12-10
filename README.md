@@ -50,7 +50,7 @@ one of the declared, env-backed settings.
 per message, and additionally exports `DCTL_MSG`, `DCTL_AUTHOR`,
 `DCTL_MESSAGE_ID`, `DCTL_CHANNEL` and `DCTL_ATTACHMENTS` to the child.
 
-Both modes run headless with `sandbox_mode="workspace-write"` and the `neublox`
+Both modes run headless with `sandbox_mode="workspace-write"` and the `herrscher`
 MCP auto-approved. An ungated session runs `approval_policy="never"`; a gated one
 runs `on-request` and answers each approval (see [Approvals](#approvals)). Any
 `--model` or `--effort` inside `CODEX_CMD` is lifted out of the argv and sent as a
@@ -175,7 +175,7 @@ only when the session is ungated and the turn has no asker: a nil approver with 
 asker allows the request. Only a request on a `never` session can reach that path,
 since an `on-request` session always has an approver or an asker.
 
-The `neublox` MCP tools are auto-approved by `default_tools_approval_mode="approve"`
+The `herrscher` MCP tools are auto-approved by `default_tools_approval_mode="approve"`
 in the app-server arguments. They never reach the asker or the approval
 sub-process, so the approval channel does not see them.
 
@@ -401,12 +401,12 @@ alone: a third-party provider has to be declared in TOML.
 So when the host injects `OPENAI_BASE_URL` through the `env` setting, which is
 the signal that this spawn is on the gateway route, `NewBackend` materializes a
 **disposable, per-spawn `CODEX_HOME`**. It is a `0700` temp directory holding a
-generated `config.toml` that declares `[model_providers.neublox]` with
+generated `config.toml` that declares `[model_providers.gateway]` with
 `wire_api = "responses"`, since codex 0.146.0 rejects `"chat"` outright, and
 `CODEX_HOME` is pointed at it.
 
 The token is never written to that file. It is referenced by `env_key`
-(`NEUBLOX_TOKEN`) and supplied at run time, so a directory left behind on disk
+(`CODEX_GATEWAY_TOKEN`) and supplied at run time, so a directory left behind on disk
 holds no secret.
 
 The responder owns the directory and removes it on `Close`. Construction failures

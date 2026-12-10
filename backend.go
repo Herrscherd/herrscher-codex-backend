@@ -59,12 +59,12 @@ func discardGatewayHome(gatewayHome string, err error) error {
 }
 
 func checkGatewayPair(env map[string]string) error {
-	if env[contracts.EnvOpenAIBaseURL] == "" {
+	if env[envGatewayBaseURL] == "" {
 		return nil
 	}
-	if strings.TrimSpace(env[contracts.EnvNeubloxToken]) == "" {
+	if strings.TrimSpace(env[envGatewayToken]) == "" {
 		return fmt.Errorf("%w: %s is set without %s; the session would run on the machine's own subscription while being routed through the gateway",
-			errGatewayPairRefused, contracts.EnvOpenAIBaseURL, contracts.EnvNeubloxToken)
+			errGatewayPairRefused, envGatewayBaseURL, envGatewayToken)
 	}
 	return nil
 }
@@ -75,17 +75,16 @@ func NewBackend(ctx context.Context, cfg Config) (contracts.Backend, error) {
 		return nil, err
 	}
 	var gatewayHome string
-	if base := cfg.Env[contracts.EnvOpenAIBaseURL]; base != "" {
-		home, err := writeGatewayHome(os.TempDir(), base)
+	if cfg.Env[envGatewayBaseURL] != "" {
+		home, err := os.MkdirTemp(os.TempDir(), "codex-home-*")
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("codex gateway home: %w", err)
 		}
 		gatewayHome = home
-		env := make(map[string]string, len(cfg.Env)+1)
-		for k, v := range cfg.Env {
-			env[k] = v
+		env, err := applyGatewayRoute(ctx, home, cfg.Env)
+		if err != nil {
+			return nil, discardGatewayHome(home, err)
 		}
-		env["CODEX_HOME"] = home
 		cfg.Env = env
 	}
 	fail := func(err error) (contracts.Backend, error) {
@@ -205,7 +204,7 @@ func runCmd(ctx context.Context, cmdStr, model, effort, dir string, verbose bool
 		return "", errEmptyCommand
 	}
 	content := withContext(prompt.Context, withAttachments(prompt.Content, prompt.Attachments))
-	args := append(execArgs(fields, model, effort), stdinPromptArg)
+	args := append(execArgs(fields, model, effort, selfToolsArgs(dir, env)), stdinPromptArg)
 	cmd := exec.CommandContext(ctx, fields[0], args...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(content)
@@ -224,9 +223,14 @@ func runCmd(ctx context.Context, cmdStr, model, effort, dir string, verbose bool
 	}
 	out, err := cmd.Output()
 	if err != nil {
-		return parseExecOutput(string(out)), &execError{cause: err, stderr: strings.TrimSpace(errBuf.String())}
+		return parseExecOutput(string(out)), &execError{cause: err, stderr: cleanStderr(dir, env, errBuf.String())}
 	}
 	return parseExecOutput(string(out)), nil
+}
+
+func cleanStderr(dir string, env map[string]string, text string) string {
+	redact := newRedactor(dir, env)
+	return redact.cleanText(text)
 }
 
 type execError struct {
@@ -245,14 +249,14 @@ func (e *execError) Unwrap() error {
 	return e.cause
 }
 
-func execArgs(fields []string, model, effort string) []string {
+func execArgs(fields []string, model, effort string, selfTools []string) []string {
 	args := append([]string{}, fields[1:]...)
 	args = append(args,
 		"exec", "--json",
 		"-c", `approval_policy="never"`,
 		"-c", `sandbox_mode="workspace-write"`,
-		"-c", `mcp_servers.neublox.default_tools_approval_mode="approve"`,
 	)
+	args = append(args, selfTools...)
 	if model != "" {
 		args = append(args, "--model", model)
 	}
