@@ -41,5 +41,9 @@ func backendDeclaration() *contracts.BackendDeclaration {
 		},
 		Route:       gatewayRoute{},
 		Transcripts: transcriptFormat{},
+		Workspace:   workspacePreparer{},
+		Owned: contracts.OwnedPaths{
+			Worktree: []string{workspaceConfigRelative, workspaceAgentsRelative},
+		},
 	}
 }
