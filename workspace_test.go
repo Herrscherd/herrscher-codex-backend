@@ -204,7 +204,7 @@ func TestWorkspaceReportsAgentsWriteFailure(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "AGENTS.md"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), contracts.Workspace{Dir: dir})
+	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), contracts.Workspace{Dir: dir, Instructions: contracts.Instructions{Persona: "Tu es Rho."}})
 	if !errors.Is(err, ErrWorkspacePath) {
 		t.Fatalf("err = %v, want ErrWorkspacePath", err)
 	}
