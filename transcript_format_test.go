@@ -29,8 +29,17 @@ func readCodex(reader contracts.TranscriptReader, lines ...string) []contracts.T
 	return events
 }
 
+func newCodexReader(t *testing.T) *transcriptReader {
+	t.Helper()
+	reader, ok := transcriptFormat{}.NewReader("").(*transcriptReader)
+	if !ok {
+		t.Fatal("NewReader did not return a codex transcript reader")
+	}
+	return reader
+}
+
 func TestCodexTranscriptSkipsRepeatedTotals(t *testing.T) {
-	events := readCodex(transcriptFormat{}.NewReader(""), codexMeta, codexContext,
+	events := readCodex(newCodexReader(t), codexMeta, codexContext,
 		codexCount("2026-11-08T10:01:00Z", 10, 10),
 		codexCount("2026-11-08T10:01:01Z", 10, 10),
 		codexCount("2026-11-08T10:02:00Z", 7, 17))
@@ -43,7 +52,7 @@ func TestCodexTranscriptSkipsRepeatedTotals(t *testing.T) {
 }
 
 func TestCodexTranscriptSkipsTheTurnsAForkCopies(t *testing.T) {
-	events := readCodex(transcriptFormat{}.NewReader(""), codexFork, codexContext,
+	events := readCodex(newCodexReader(t), codexFork, codexContext,
 		codexCount("2026-11-08T10:00:00Z", 10, 10),
 		codexCount("2026-11-08T10:00:00.5Z", 5, 15),
 		codexCount("2026-11-08T10:05:00Z", 4, 19))
@@ -55,20 +64,20 @@ func TestCodexTranscriptSkipsTheTurnsAForkCopies(t *testing.T) {
 func TestCodexTranscriptResumesFromItsStateBetweenScans(t *testing.T) {
 	first := []string{codexMeta, codexContext, codexCount("2026-11-08T10:01:00Z", 10, 10)}
 	second := []string{codexCount("2026-11-08T10:02:00Z", 7, 17), codexCount("2026-11-08T10:03:00Z", 2, 19)}
-	whole := readCodex(transcriptFormat{}.NewReader(""), append(append([]string{}, first...), second...)...)
+	whole := readCodex(newCodexReader(t), append(append([]string{}, first...), second...)...)
 
-	before := transcriptFormat{}.NewReader("").(*transcriptReader)
+	before := newCodexReader(t)
 	head := readCodex(before, first...)
 	state, err := before.State()
 	if err != nil {
 		t.Fatal(err)
 	}
-	after := transcriptFormat{}.NewReader("").(contracts.StatefulTranscriptReader)
+	after := newCodexReader(t)
 	if err := after.Restore(state); err != nil {
 		t.Fatal(err)
 	}
 	tail := readCodex(after, second...)
-	resumed := append(head, tail...)
+	resumed := append(append([]contracts.TokenEvent{}, head...), tail...)
 	if len(resumed) != len(whole) || len(whole) != 3 {
 		t.Fatalf("resumed = %+v, whole = %+v", resumed, whole)
 	}
@@ -80,7 +89,7 @@ func TestCodexTranscriptResumesFromItsStateBetweenScans(t *testing.T) {
 }
 
 func TestCodexTranscriptRefusesACorruptState(t *testing.T) {
-	reader := transcriptFormat{}.NewReader("").(contracts.StatefulTranscriptReader)
+	reader := newCodexReader(t)
 	if err := reader.Restore([]byte("{not json")); !errors.Is(err, contracts.ErrTranscriptState) {
 		t.Fatalf("Restore = %v, want ErrTranscriptState", err)
 	}
