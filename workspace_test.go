@@ -59,6 +59,21 @@ func TestWorkspaceWritesCodexConfigForCommandServers(t *testing.T) {
 	}
 }
 
+func TestWorkspaceForwardsNamedEnvironmentToCommandServer(t *testing.T) {
+	dir := prepareWorkspaceIn(t, contracts.Workspace{
+		Servers: []contracts.MCPServer{
+			{Name: "relay", Command: "/usr/bin/herrscher", Args: []string{"mcp", "relay", "docs", "https://x"}, EnvForward: []string{"HERRSCHER_SESSION", "HERRSCHER_SESSION_TOKEN"}},
+		},
+	})
+	want := "[mcp_servers.relay]\n" +
+		"command = \"/usr/bin/herrscher\"\n" +
+		"env_vars = [\"HERRSCHER_SESSION\", \"HERRSCHER_SESSION_TOKEN\"]\n" +
+		"args = [\"mcp\", \"relay\", \"docs\", \"https://x\"]\n"
+	if got := readWorkspaceFile(t, dir, ".codex/config.toml"); got != want {
+		t.Fatalf("config.toml =\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestWorkspaceEscapesTOMLValues(t *testing.T) {
 	dir := prepareWorkspaceIn(t, contracts.Workspace{
 		Servers: []contracts.MCPServer{{

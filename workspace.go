@@ -94,6 +94,9 @@ func mcpServerTable(server contracts.MCPServer) (string, error) {
 		return "", fmt.Errorf("%w: %s", ErrWorkspaceServer, server.Name)
 	}
 	lines := []string{"[mcp_servers." + tomlKey(server.Name) + "]", "command = " + tomlString(server.Command)}
+	if len(server.EnvForward) > 0 {
+		lines = append(lines, "env_vars = "+tomlArray(server.EnvForward))
+	}
 	if len(server.Args) > 0 {
 		lines = append(lines, "args = "+tomlArray(server.Args))
 	}
