@@ -25,6 +25,8 @@ func init() {
 			Capabilities: contracts.Capabilities{Gate: contracts.GrainTool, Compactor: true},
 		},
 		Declaration: backendDeclaration(),
+		Setup:       setupDeclaration(),
+		Catalog:     setupCatalog{},
 		Discover:    discover,
 		Probe:       probe,
 		Limits:      readLimits,
