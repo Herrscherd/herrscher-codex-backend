@@ -1,0 +1,27 @@
+[
+  {
+    "id": "codex.setup.about",
+    "description": "Description of the Codex backend module",
+    "other": "OpenAI Codex CLI"
+  },
+  {
+    "id": "codex.setup.question",
+    "description": "Question of the Codex screen",
+    "other": "Comment l'agent se connecte à Codex ?"
+  },
+  {
+    "id": "codex.setup.account",
+    "description": "Codex sign-in choice",
+    "other": "compte ChatGPT"
+  },
+  {
+    "id": "codex.setup.account_hint",
+    "description": "Hint of the ChatGPT account choice",
+    "other": "connexion par codex login"
+  },
+  {
+    "id": "codex.setup.key_hint",
+    "description": "Setup screen: example of the API key",
+    "other": "sk-…"
+  }
+]
