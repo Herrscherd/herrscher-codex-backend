@@ -2,11 +2,11 @@ module github.com/Herrscherd/herrscher-codex-backend
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/Herrscherd/herrscher-contracts v0.76.1-0.20261210201920-4098a30a78d8
+	github.com/Herrscherd/herrscher-contracts v0.76.1-0.20261211032151-35cab72823ec
 )
 
 require (

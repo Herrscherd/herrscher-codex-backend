@@ -13,6 +13,9 @@ const (
 	usageGlyph        = "◎"
 	usageTone         = 0x8fb4ff
 	usageOrder        = 1
+
+	openAIBaseURL        = "https://api.openai.com"
+	defaultContextWindow = 200_000
 )
 
 func backendDeclaration() *contracts.BackendDeclaration {
@@ -39,9 +42,15 @@ func backendDeclaration() *contracts.BackendDeclaration {
 			Tone:  usageTone,
 			Order: usageOrder,
 		},
-		Route:       gatewayRoute{},
-		Transcripts: transcriptFormat{},
-		Workspace:   workspacePreparer{},
+		Upstream: contracts.UpstreamDeclaration{
+			BaseURL: openAIBaseURL,
+			Auth:    contracts.GatewayAuthBearer,
+		},
+		ContextWindow: defaultContextWindow,
+		MCPConfig:     mcpConfigFormat{},
+		Route:         gatewayRoute{},
+		Transcripts:   transcriptFormat{},
+		Workspace:     workspacePreparer{},
 		Owned: contracts.OwnedPaths{
 			Worktree:    []string{workspaceConfigRelative, workspaceAgentsRelative},
 			Overwritten: []string{workspaceAgentsRelative},
