@@ -22,9 +22,10 @@ func backendPlugin(t *testing.T) contracts.Plugin {
 
 func envSetting(t *testing.T) contracts.Setting {
 	t.Helper()
-	for _, s := range backendPlugin(t).Manifest.Config {
-		if s.Key == "env" {
-			return s
+	plugin := backendPlugin(t)
+	for index := range plugin.Manifest.Config {
+		if plugin.Manifest.Config[index].Key == "env" {
+			return plugin.Manifest.Config[index]
 		}
 	}
 	t.Fatal(`the manifest declares no "env" setting: the host cannot inject gateway credentials`)
