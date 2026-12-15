@@ -9,8 +9,11 @@ import (
 func init() {
 	contracts.Register(contracts.Plugin{
 		Manifest: contracts.Manifest{
-			Kind: codexName, Category: contracts.CategoryBackend,
-			Status: contracts.StatusLive,
+			Kind:        codexName,
+			DisplayName: "Codex",
+			Logo:        "codex",
+			Category:    contracts.CategoryBackend,
+			Status:      contracts.StatusLive,
 			Config: []contracts.Setting{
 				{Key: "cmd", Env: "CODEX_CMD", Help: "base command to run the agent", Default: codexName},
 				{Key: "model", Env: "CODEX_MODEL", Help: "model override"},
