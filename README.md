@@ -269,6 +269,9 @@ No model is written in this module: `Plugin.Discover` asks the local
 `codex app-server` with `model/list`, so a model OpenAI releases appears without
 a release of the backend. The answer gives the ID, the label and the reasoning
 efforts of each model, which one is the `Default` and which ones are `Hidden`.
+A signed out `codex` would answer with its built-in list, so `account/read` is
+asked first: no account while the provider needs an OpenAI login answers
+`contracts.ErrSignedOut` and no model.
 A hidden model still resolves by `ID` for a recorded session, and the selector
 does not offer it.
 

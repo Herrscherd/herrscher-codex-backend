@@ -291,6 +291,26 @@ func TestDiscoverListsTheModelsOfTheAccountAskedFor(t *testing.T) {
 	}
 }
 
+func TestDiscoverAnswersSignedOutInsteadOfTheBuiltInCatalog(t *testing.T) {
+	logged := captureLog(t)
+	command := fakeCodexCommand(t, "signedout")
+	models, err := discover(t.Context(), contracts.DiscoveryAccess{Getenv: envWith(command)})
+	if !errors.Is(err, contracts.ErrSignedOut) || models != nil {
+		t.Fatalf("discover = %+v, %v; want ErrSignedOut", models, err)
+	}
+	if logged.Len() != 0 {
+		t.Fatalf("a missing login is logged as a failure: %s", logged)
+	}
+}
+
+func TestDiscoverListsTheModelsOfAProviderThatNeedsNoOpenAILogin(t *testing.T) {
+	command := fakeCodexCommand(t, "ownprovider")
+	models, err := discover(t.Context(), contracts.DiscoveryAccess{Getenv: envWith(command)})
+	if err != nil || len(models) != 3 {
+		t.Fatalf("discover = %+v, %v; want the three models", models, err)
+	}
+}
+
 func TestKillAfterTreeFailureLogsAndKillsProcess(t *testing.T) {
 	logged := captureLog(t)
 	command := fakeCodexCommand(t, "hang")
@@ -388,6 +408,8 @@ func serveFakeAppServer(in, out *os.File, mode string) {
 		switch {
 		case strings.Contains(line, `"method":"initialize"`):
 			reply(out, `{"id":0,"result":{"userAgent":"fake"}}`)
+		case strings.Contains(line, `"method":"account/read"`):
+			answerAccountRead(out, mode)
 		case strings.Contains(line, `"method":"model/list"`):
 			if mode == "grandchild" {
 				startHeartbeatChild()
@@ -397,6 +419,17 @@ func serveFakeAppServer(in, out *os.File, mode string) {
 			}
 			answerModelList(out, mode, line)
 		}
+	}
+}
+
+func answerAccountRead(out *os.File, mode string) {
+	switch mode {
+	case "signedout":
+		reply(out, `{"id":2,"result":{"account":null,"requiresOpenaiAuth":true}}`)
+	case "ownprovider":
+		reply(out, `{"id":2,"result":{"account":null,"requiresOpenaiAuth":false}}`)
+	default:
+		reply(out, `{"id":2,"result":{"account":{"type":"chatgpt"},"requiresOpenaiAuth":true}}`)
 	}
 }
 
