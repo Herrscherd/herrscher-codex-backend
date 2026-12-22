@@ -24,7 +24,6 @@ func init() {
 				{Key: "kind", Env: "CODEX_KIND", Help: "backend kind"},
 				{Key: "env", Env: "", Help: "per-session env injected at spawn (K=V per line); host-supplied, never from the environment"},
 			},
-			Models:       Models(),
 			Capabilities: contracts.Capabilities{Gate: contracts.GrainTool, Compactor: true},
 		},
 		Declaration: backendDeclaration(),

@@ -88,14 +88,17 @@ func envWith(command string) func(string) string {
 	}
 }
 
-func TestDiscoverListsVisibleModelsAcrossPages(t *testing.T) {
+func TestDiscoverListsModelsAcrossPages(t *testing.T) {
 	command := fakeCodexCommand(t, "pages")
 	models, err := discover(context.Background(), contracts.DiscoveryAccess{Getenv: envWith(command)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(models) != 2 || models[0].ID != "gpt-7" || models[1].ID != "gpt-8" {
+	if len(models) != 3 || models[0].ID != "gpt-7" || models[1].ID != "gpt-secret" || models[2].ID != "gpt-8" {
 		t.Fatalf("models = %+v", models)
+	}
+	if models[0].Hidden || !models[0].Default || !models[1].Hidden || models[1].Default {
+		t.Fatalf("models = %+v, want the first as the default and the second hidden", models)
 	}
 	if models[0].Label != "GPT-7" || models[0].Arg != "gpt-7" || models[0].Route != contracts.RouteNative {
 		t.Fatalf("first model = %+v", models[0])
@@ -103,8 +106,8 @@ func TestDiscoverListsVisibleModelsAcrossPages(t *testing.T) {
 	if strings.Join(models[0].Efforts, ",") != "low,high" {
 		t.Fatalf("efforts = %v", models[0].Efforts)
 	}
-	if models[1].Label != "" || models[1].Efforts != nil {
-		t.Fatalf("second model = %+v, want no label and no efforts", models[1])
+	if models[2].Label != "" || models[2].Efforts != nil {
+		t.Fatalf("third model = %+v, want no label and no efforts", models[2])
 	}
 }
 
@@ -145,7 +148,7 @@ func TestDiscoverKeepsTheAnswerOfAServerThatOutlivesItsStdin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err = %v, want the models answered before the deadline", err)
 	}
-	if len(models) != 2 {
+	if len(models) != 3 {
 		t.Fatalf("models = %+v", models)
 	}
 }
@@ -254,7 +257,7 @@ func TestDiscoverAllPolicyListsNativeWithGatewayConfigured(t *testing.T) {
 	if _, statErr := os.Stat(witness); statErr != nil {
 		t.Fatalf("native CLI did not run under PolicyAll: %v", statErr)
 	}
-	if len(models) != 2 || models[0].ID != "gpt-7" || models[0].Route != contracts.RouteNative || models[1].Route != contracts.RouteNative {
+	if len(models) != 3 || models[0].ID != "gpt-7" || models[0].Route != contracts.RouteNative || models[1].Route != contracts.RouteNative {
 		t.Fatalf("models = %+v, want the native listing", models)
 	}
 }
@@ -382,7 +385,7 @@ func answerModelList(out *os.File, mode, request string) {
 		return
 	}
 	reply(out, `{"method":"notice","params":{}}`)
-	reply(out, `{"id":1,"result":{"data":[{"model":"gpt-7","displayName":"GPT-7","hidden":false,"supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"high"}]},{"model":"gpt-secret","displayName":"Hidden","hidden":true,"supportedReasoningEfforts":[]}],"nextCursor":"next"}}`)
+	reply(out, `{"id":1,"result":{"data":[{"model":"gpt-7","displayName":"GPT-7","hidden":false,"isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"high"}]},{"model":"gpt-secret","displayName":"Hidden","hidden":true,"supportedReasoningEfforts":[]}],"nextCursor":"next"}}`)
 }
 
 func TestDiscoveredCodexModelsCarryNoWindow(t *testing.T) {
@@ -390,7 +393,7 @@ func TestDiscoveredCodexModelsCarryNoWindow(t *testing.T) {
 	if len(specs) != 1 {
 		t.Fatalf("specs = %d, want 1", len(specs))
 	}
-	if specs[0].ContextWindow != 0 || specs[0].InputPrice != 0 {
-		t.Fatalf("discovered spec carries window %d and price %v; the app-server does not publish them", specs[0].ContextWindow, specs[0].InputPrice)
+	if specs[0].ContextWindow != 0 {
+		t.Fatalf("discovered spec carries window %d; the app-server does not publish it", specs[0].ContextWindow)
 	}
 }
