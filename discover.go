@@ -52,6 +52,7 @@ type codexModel struct {
 	Model                    string            `json:"model"`
 	DisplayName              string            `json:"displayName"`
 	Hidden                   bool              `json:"hidden"`
+	IsDefault                bool              `json:"isDefault"`
 	SupportedReasoningEffort []reasoningOption `json:"supportedReasoningEfforts"`
 }
 
@@ -173,7 +174,7 @@ func listAllModels(session *rpcSession) ([]codexModel, error) {
 	var models []codexModel
 	cursor := ""
 	for range discoverMaxPages {
-		params := map[string]any{"includeHidden": false, "limit": discoverPageLimit}
+		params := map[string]any{"includeHidden": true, "limit": discoverPageLimit}
 		if cursor != "" {
 			params["cursor"] = cursor
 		}
@@ -198,7 +199,7 @@ func specsFromCodex(models []codexModel) []contracts.ModelSpec {
 	var specs []contracts.ModelSpec
 	seen := make(map[string]bool)
 	for _, model := range models {
-		if model.Hidden || model.Model == "" || seen[model.Model] {
+		if model.Model == "" || seen[model.Model] {
 			continue
 		}
 		seen[model.Model] = true
@@ -208,6 +209,8 @@ func specsFromCodex(models []codexModel) []contracts.ModelSpec {
 			Arg:     model.Model,
 			Efforts: efforts(model.SupportedReasoningEffort),
 			Route:   contracts.RouteNative,
+			Hidden:  model.Hidden,
+			Default: model.IsDefault,
 		})
 	}
 	return specs
