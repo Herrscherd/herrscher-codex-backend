@@ -272,7 +272,8 @@ efforts of each model, which one is the `Default` and which ones are `Hidden`.
 A hidden model still resolves by `ID` for a recorded session, and the selector
 does not offer it.
 
-Every model is route `native`, answered by the local `codex` login. The gateway
+Every model is route `native`, answered by the local `codex` login of the account
+the host asks for (`CODEX_HOME`). The gateway
 has no model listing under its OpenAI path, so no model is route `gateway` and a
 host under the `gateway-only` policy gets none from this backend. The listing
 gives neither price nor context window: the host fills both from its price list.

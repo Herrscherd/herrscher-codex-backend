@@ -68,16 +68,16 @@ func discover(ctx context.Context, access contracts.DiscoveryAccess) ([]contract
 	if command == "" {
 		command = defaultDiscoverCmd
 	}
-	models, err := listAppServerModels(ctx, command)
+	models, err := listAppServerModels(ctx, command, profileEnv(access.Getenv))
 	if err != nil {
 		return nil, err
 	}
 	return specsFromCodex(models), nil
 }
 
-func listAppServerModels(ctx context.Context, command string) ([]codexModel, error) {
+func listAppServerModels(ctx context.Context, command string, env []string) ([]codexModel, error) {
 	var models []codexModel
-	err := callAppServer(ctx, []string{command}, nil, func(session *rpcSession) error {
+	err := callAppServer(ctx, []string{command}, env, func(session *rpcSession) error {
 		listed, err := listAllModels(session)
 		models = listed
 		return err

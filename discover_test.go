@@ -262,6 +262,35 @@ func TestDiscoverAllPolicyListsNativeWithGatewayConfigured(t *testing.T) {
 	}
 }
 
+func TestDiscoverListsTheModelsOfTheAccountAskedFor(t *testing.T) {
+	t.Setenv(envCodexHome, "/host/codex")
+	tests := map[string]string{"profile": "/profiles/work", "native": ""}
+	for name, home := range tests {
+		t.Run(name, func(t *testing.T) {
+			witness := filepath.Join(t.TempDir(), "witness")
+			t.Setenv(fakeWitnessEnv, witness)
+			command := fakeCodexCommand(t, "list")
+			getenv := func(variable string) string {
+				if variable == envCodexHome {
+					return home
+				}
+				return envWith(command)(variable)
+			}
+
+			if _, err := discover(t.Context(), contracts.DiscoveryAccess{Getenv: getenv}); err != nil {
+				t.Fatal(err)
+			}
+			seen, err := os.ReadFile(witness)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(seen) != home {
+				t.Fatalf("codex ran on %q, want the account at %q", seen, home)
+			}
+		})
+	}
+}
+
 func TestKillAfterTreeFailureLogsAndKillsProcess(t *testing.T) {
 	logged := captureLog(t)
 	command := fakeCodexCommand(t, "hang")
@@ -292,7 +321,7 @@ func TestKillAfterTreeFailureLogsAndKillsProcess(t *testing.T) {
 func fakeAppServerMain() {
 	mode := os.Getenv(fakeModeEnv)
 	if witness := os.Getenv(fakeWitnessEnv); witness != "" {
-		if err := os.WriteFile(witness, []byte("ran"), 0o600); err != nil {
+		if err := os.WriteFile(witness, []byte(os.Getenv(envCodexHome)), 0o600); err != nil {
 			panic(err)
 		}
 	}
