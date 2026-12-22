@@ -262,6 +262,55 @@ func TestDiscoverAllPolicyListsNativeWithGatewayConfigured(t *testing.T) {
 	}
 }
 
+func TestDiscoverListsTheModelsOfTheAccountAskedFor(t *testing.T) {
+	t.Setenv(envCodexHome, "/host/codex")
+	tests := map[string]string{"profile": "/profiles/work", "native": ""}
+	for name, home := range tests {
+		t.Run(name, func(t *testing.T) {
+			witness := filepath.Join(t.TempDir(), "witness")
+			t.Setenv(fakeWitnessEnv, witness)
+			command := fakeCodexCommand(t, "list")
+			getenv := func(variable string) string {
+				if variable == envCodexHome {
+					return home
+				}
+				return envWith(command)(variable)
+			}
+
+			if _, err := discover(t.Context(), contracts.DiscoveryAccess{Getenv: getenv}); err != nil {
+				t.Fatal(err)
+			}
+			seen, err := os.ReadFile(witness)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(seen) != home {
+				t.Fatalf("codex ran on %q, want the account at %q", seen, home)
+			}
+		})
+	}
+}
+
+func TestDiscoverAnswersSignedOutInsteadOfTheBuiltInCatalog(t *testing.T) {
+	logged := captureLog(t)
+	command := fakeCodexCommand(t, "signedout")
+	models, err := discover(t.Context(), contracts.DiscoveryAccess{Getenv: envWith(command)})
+	if !errors.Is(err, contracts.ErrSignedOut) || models != nil {
+		t.Fatalf("discover = %+v, %v; want ErrSignedOut", models, err)
+	}
+	if logged.Len() != 0 {
+		t.Fatalf("a missing login is logged as a failure: %s", logged)
+	}
+}
+
+func TestDiscoverListsTheModelsOfAProviderThatNeedsNoOpenAILogin(t *testing.T) {
+	command := fakeCodexCommand(t, "ownprovider")
+	models, err := discover(t.Context(), contracts.DiscoveryAccess{Getenv: envWith(command)})
+	if err != nil || len(models) != 3 {
+		t.Fatalf("discover = %+v, %v; want the three models", models, err)
+	}
+}
+
 func TestKillAfterTreeFailureLogsAndKillsProcess(t *testing.T) {
 	logged := captureLog(t)
 	command := fakeCodexCommand(t, "hang")
@@ -292,7 +341,7 @@ func TestKillAfterTreeFailureLogsAndKillsProcess(t *testing.T) {
 func fakeAppServerMain() {
 	mode := os.Getenv(fakeModeEnv)
 	if witness := os.Getenv(fakeWitnessEnv); witness != "" {
-		if err := os.WriteFile(witness, []byte("ran"), 0o600); err != nil {
+		if err := os.WriteFile(witness, []byte(os.Getenv(envCodexHome)), 0o600); err != nil {
 			panic(err)
 		}
 	}
@@ -359,6 +408,8 @@ func serveFakeAppServer(in, out *os.File, mode string) {
 		switch {
 		case strings.Contains(line, `"method":"initialize"`):
 			reply(out, `{"id":0,"result":{"userAgent":"fake"}}`)
+		case strings.Contains(line, `"method":"account/read"`):
+			answerAccountRead(out, mode)
 		case strings.Contains(line, `"method":"model/list"`):
 			if mode == "grandchild" {
 				startHeartbeatChild()
@@ -368,6 +419,17 @@ func serveFakeAppServer(in, out *os.File, mode string) {
 			}
 			answerModelList(out, mode, line)
 		}
+	}
+}
+
+func answerAccountRead(out *os.File, mode string) {
+	switch mode {
+	case "signedout":
+		reply(out, `{"id":2,"result":{"account":null,"requiresOpenaiAuth":true}}`)
+	case "ownprovider":
+		reply(out, `{"id":2,"result":{"account":null,"requiresOpenaiAuth":false}}`)
+	default:
+		reply(out, `{"id":2,"result":{"account":{"type":"chatgpt"},"requiresOpenaiAuth":true}}`)
 	}
 }
 

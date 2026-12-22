@@ -23,6 +23,8 @@ const (
 	discoverMaxPages      = 20
 	appServerInitializeID = 0
 	appServerCallID       = 1
+	appServerAccountID    = 2
+	accountReadMethod     = "account/read"
 	discoverFrameMax      = 4 << 20
 	discoverWaitDelay     = 2 * time.Second
 )
@@ -41,6 +43,17 @@ type rpcFrame struct {
 
 type rpcFrameError struct {
 	Message string `json:"message"`
+}
+
+type accountState struct {
+	Account *struct {
+		Type string `json:"type"`
+	} `json:"account"`
+	RequiresOpenAIAuth bool `json:"requiresOpenaiAuth"`
+}
+
+func (s accountState) isSignedOut() bool {
+	return s.Account == nil && s.RequiresOpenAIAuth
 }
 
 type modelListPage struct {
@@ -68,24 +81,43 @@ func discover(ctx context.Context, access contracts.DiscoveryAccess) ([]contract
 	if command == "" {
 		command = defaultDiscoverCmd
 	}
-	models, err := listAppServerModels(ctx, command)
+	models, err := listAppServerModels(ctx, command, profileEnv(access.Getenv))
 	if err != nil {
 		return nil, err
 	}
 	return specsFromCodex(models), nil
 }
 
-func listAppServerModels(ctx context.Context, command string) ([]codexModel, error) {
+func listAppServerModels(ctx context.Context, command string, env []string) ([]codexModel, error) {
 	var models []codexModel
-	err := callAppServer(ctx, []string{command}, nil, func(session *rpcSession) error {
-		listed, err := listAllModels(session)
-		models = listed
+	var login accountState
+	err := callAppServer(ctx, []string{command}, env, func(session *rpcSession) error {
+		var err error
+		if login, err = readAccount(session); err != nil || login.isSignedOut() {
+			return err
+		}
+		models, err = listAllModels(session)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	if login.isSignedOut() {
+		return nil, contracts.ErrSignedOut
+	}
 	return models, nil
+}
+
+func readAccount(session *rpcSession) (accountState, error) {
+	raw, err := session.request(appServerAccountID, accountReadMethod, map[string]any{"refreshToken": false})
+	if err != nil {
+		return accountState{}, err
+	}
+	var state accountState
+	if err := json.Unmarshal(raw, &state); err != nil {
+		return accountState{}, fmt.Errorf("decode %s: %w", accountReadMethod, err)
+	}
+	return state, nil
 }
 
 func callAppServer(ctx context.Context, argv, env []string, call func(*rpcSession) error) error {

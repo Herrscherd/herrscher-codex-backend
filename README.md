@@ -269,10 +269,14 @@ No model is written in this module: `Plugin.Discover` asks the local
 `codex app-server` with `model/list`, so a model OpenAI releases appears without
 a release of the backend. The answer gives the ID, the label and the reasoning
 efforts of each model, which one is the `Default` and which ones are `Hidden`.
+A signed out `codex` would answer with its built-in list, so `account/read` is
+asked first: no account while the provider needs an OpenAI login answers
+`contracts.ErrSignedOut` and no model.
 A hidden model still resolves by `ID` for a recorded session, and the selector
 does not offer it.
 
-Every model is route `native`, answered by the local `codex` login. The gateway
+Every model is route `native`, answered by the local `codex` login of the account
+the host asks for (`CODEX_HOME`). The gateway
 has no model listing under its OpenAI path, so no model is route `gateway` and a
 host under the `gateway-only` policy gets none from this backend. The listing
 gives neither price nor context window: the host fills both from its price list.
