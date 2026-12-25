@@ -2,9 +2,10 @@ package codex
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"math"
 	"slices"
-	"strconv"
 )
 
 type rpcRequest struct {
@@ -74,7 +75,7 @@ func (id requestID) MarshalJSON() ([]byte, error) {
 }
 
 func (id requestID) matches(sent int) bool {
-	return id.isNumber && int(id.number) == sent
+	return id.isNumber && id.number == float64(sent)
 }
 
 type serverMessage struct {
@@ -84,7 +85,23 @@ type serverMessage struct {
 	params         messageParams
 	resultThreadID string
 	resultTurnID   string
-	rejection      *rpcFrameError
+	result         json.RawMessage
+	rejection      *rpcRejection
+}
+
+type rpcRejection struct {
+	message string
+}
+
+func (m serverMessage) answers(sent int) bool {
+	return !m.isMethodSet && m.id.matches(sent)
+}
+
+func (m serverMessage) refusal() error {
+	if m.rejection == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %s", errCodexRPC, m.rejection.message)
 }
 
 func (m serverMessage) isRequest() bool {
@@ -117,15 +134,17 @@ const (
 	itemCommand
 	itemAgentMessage
 	itemCompaction
+	itemFileChange
 )
 
 type threadItem struct {
-	id       string
-	kind     itemKind
-	text     string
-	command  string
-	status   string
-	exitCode int
+	id           string
+	kind         itemKind
+	text         string
+	command      string
+	status       string
+	exitCode     int
+	changedPaths []string
 }
 
 func parseServerMessage(line []byte) (serverMessage, error) {
@@ -141,9 +160,10 @@ func parseServerMessage(line []byte) (serverMessage, error) {
 		params:         parseParams(fields.object(fieldParams)),
 		resultThreadID: result.object(fieldThread).text(fieldID),
 		resultTurnID:   result.object(fieldTurn).text(fieldID),
+		result:         fields[fieldResult],
 	}
 	if rejection := fields.object(fieldError); rejection != nil {
-		message.rejection = &rpcFrameError{Message: rejection.text(fieldMessage)}
+		message.rejection = &rpcRejection{message: rejection.text(fieldMessage)}
 	}
 	return message, nil
 }
@@ -157,7 +177,7 @@ func parseParams(fields wireObject) messageParams {
 		willRetry:    fields.flag(fieldWillRetry),
 		errorMessage: fields.object(fieldError).text(fieldMessage),
 		command:      fields.text(fieldCommand),
-		changedPaths: fields.object(fieldFileChanges).sortedKeys(),
+		changedPaths: mergePaths(slices.Collect(maps.Keys(fields.object(fieldFileChanges))), fields.changedPaths(), nonEmpty(fields.text(fieldGrantRoot))),
 		turn:         parseTurn(fields.object(fieldTurn)),
 		item:         parseItem(fields.object(fieldItem)),
 	}
@@ -177,12 +197,13 @@ func parseTurn(fields wireObject) turnState {
 
 func parseItem(fields wireObject) threadItem {
 	return threadItem{
-		id:       fields.text(fieldID),
-		kind:     parseItemKind(fields.text(fieldType)),
-		text:     fields.text(fieldText),
-		command:  fields.text(fieldCommand),
-		status:   fields.text(fieldStatus),
-		exitCode: fields.exitCode(),
+		id:           fields.text(fieldID),
+		kind:         parseItemKind(fields.text(fieldType)),
+		text:         fields.text(fieldText),
+		command:      fields.text(fieldCommand),
+		status:       fields.text(fieldStatus),
+		exitCode:     fields.exitCode(),
+		changedPaths: fields.changedPaths(),
 	}
 }
 
@@ -194,6 +215,8 @@ func parseItemKind(name string) itemKind {
 		return itemAgentMessage
 	case itemContextCompaction:
 		return itemCompaction
+	case "fileChange":
+		return itemFileChange
 	}
 	return itemOther
 }
@@ -217,13 +240,18 @@ func (o wireObject) object(key string) wireObject {
 	return lenient[wireObject](o[key])
 }
 
-func (o wireObject) sortedKeys() []string {
-	keys := make([]string, 0, len(o))
-	for key := range o {
-		keys = append(keys, key)
+func (o wireObject) changedPaths() []string {
+	var paths []string
+	for _, change := range lenient[[]wireObject](o[fieldChanges]) {
+		paths = append(paths, nonEmpty(change.text(fieldPath), change.object(fieldKind).text(fieldMovePath))...)
 	}
-	slices.Sort(keys)
-	return keys
+	return mergePaths(paths)
+}
+
+func mergePaths(groups ...[]string) []string {
+	merged := slices.Concat(groups...)
+	slices.Sort(merged)
+	return slices.Compact(merged)
 }
 
 func (o wireObject) exitCode() int {
@@ -240,7 +268,7 @@ func (o wireObject) requestID() requestID {
 	if number := lenient[*float64](raw); number != nil {
 		parsed.isNumber = true
 		parsed.number = *number
-		parsed.key = strconv.FormatFloat(*number, 'f', -1, 64)
+		parsed.key = string(raw)
 	}
 	return parsed
 }

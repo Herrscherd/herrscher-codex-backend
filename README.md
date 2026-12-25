@@ -376,13 +376,21 @@ The host aggregates the discovered models of the compiled backends
 (`herrscher models list`) and takes the choice as `session create --model`.
 Verify what a given install actually recognizes with `codex debug models`.
 
+## Process group
+
+The app-server and `codex exec` each run in their own process group. Closing the
+session, cancelling a turn or the end of a `codex exec` kills the group, so a process
+left by a command dies with it. A descendant that escaped the group and still holds
+the output is not killed, and it holds a `codex exec` one second at most.
+
 ## Windows process tree
 
 On Windows the child tree is stopped with `taskkill /T /F`, a snapshot taken at kill
 time. The package `child` of herrscher-backend-kit owns that kill, and a tree it could
 not stop is reported in the error. No Job Object is used, so a grandchild started
-after that snapshot, or one that detaches before it, can outlive the backend. The
-Windows CI job runs the discovery tests only.
+after that snapshot, or one that detaches before it, can outlive the backend. A
+`codex exec` that ends normally kills nothing there. The Windows CI job runs the
+discovery tests, the end of a session and a cancelled `codex exec`.
 
 ## Further reading
 

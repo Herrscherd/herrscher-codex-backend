@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Herrscherd/herrscher-backend-kit/child"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
@@ -284,8 +285,24 @@ func TestStopProcessReportsAWaitFailureOtherThanAnExit(t *testing.T) {
 	}
 }
 
+func TestAHandshakeCodexRefusesGivesItsReason(t *testing.T) {
+	const refused = `"error":{"message":"no rollout found"}}`
+	for name, replies := range map[string]string{
+		"the initialization": `{"id":1,` + refused,
+		"the thread":         `{"id":1,"result":{}}` + "\n" + `{"id":2,` + refused,
+	} {
+		t.Run(name, func(t *testing.T) {
+			session := newAppSession(nopWriteCloser{io.Discard}, strings.NewReader(replies+"\n"))
+			err := session.initialize("thread-1")
+			if !errors.Is(err, errCodexRPC) || !strings.Contains(err.Error(), "no rollout found") {
+				t.Fatalf("err = %v, want the reason codex gave", err)
+			}
+		})
+	}
+}
+
 func TestStopProcessIgnoresTheExitStatusOfTheChild(t *testing.T) {
-	cmd := exec.CommandContext(context.Background(), "sh", "-c", "exit 3")
+	cmd := child.Command{Argv: []string{"sh", "-c", "exit 3"}}.Cmd(t.Context())
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

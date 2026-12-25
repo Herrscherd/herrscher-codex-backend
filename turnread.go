@@ -33,11 +33,12 @@ type turnCollector struct {
 	deltas         strings.Builder
 	observed       bool
 	calls          callTracker
+	pathsByItem    map[string][]string
 }
 
 func readTurn(ctx context.Context, reader *bufio.Reader, scope turnScope, onEvent func(contracts.BackendEvent), approvals *approver, respondHoldingSendLock func(approvalReply) error) (turnResult, error) {
 	approvals = approvalsForTurn(ctx, approvals)
-	collector := &turnCollector{scope: scope, onEvent: onEvent, warner: warnerFor(approvals)}
+	collector := &turnCollector{scope: scope, onEvent: onEvent, warner: warnerFor(approvals), pathsByItem: make(map[string][]string)}
 	result, err := collector.read(ctx, reader, approvals, respondHoldingSendLock)
 	if declined := collector.declineParkedRequests(respondHoldingSendLock); declined != nil {
 		err = errors.Join(err, declined)
@@ -68,7 +69,7 @@ func (c *turnCollector) consumeLine(ctx context.Context, line []byte, approvals 
 	}
 	c.observed = true
 	if msg.rejection != nil {
-		return c.reject(msg.rejection.Message), true, nil
+		return c.reject(msg.rejection.message), true, nil
 	}
 	if err := c.adoptTurnResponse(msg); err != nil {
 		return turnResult{}, true, err
@@ -113,6 +114,7 @@ func (c *turnCollector) answerRequest(ctx context.Context, msg serverMessage, ap
 		slog.Error("approval declined: the request names another turn", "method", msg.method, "expected", c.turnID, "got", turn)
 		return respondHoldingSendLock(approvalResponse(msg.id, false))
 	}
+	msg.params.changedPaths = mergePaths(msg.params.changedPaths, c.pathsByItem[msg.params.itemID])
 	return answerApproval(ctx, msg, approvals, respondHoldingSendLock)
 }
 
@@ -151,10 +153,7 @@ func (c *turnCollector) declineParkedRequests(respondHoldingSendLock func(approv
 }
 
 func (c *turnCollector) adoptTurnResponse(msg serverMessage) error {
-	if c.scope.requestID == 0 || msg.isMethodSet {
-		return nil
-	}
-	if !msg.id.matches(c.scope.requestID) {
+	if c.scope.requestID == 0 || !msg.answers(c.scope.requestID) {
 		return nil
 	}
 	return c.learnTurnID(msg.resultTurnID)
@@ -267,6 +266,8 @@ func (c *turnCollector) handleAppEvent(msg serverMessage) {
 		c.observeStarted(params.item)
 	case methodItemCompleted:
 		c.observeCompleted(params.item)
+	case methodPatchUpdated:
+		c.announcePaths(params.itemID, params.changedPaths)
 	case methodError:
 		c.observeError(params)
 	}
@@ -291,7 +292,15 @@ func (c *turnCollector) observeStarted(item threadItem) {
 		c.startCommand(item)
 		return
 	}
+	if item.kind == itemFileChange {
+		c.announcePaths(item.id, item.changedPaths)
+		return
+	}
 	c.observeItem(item)
+}
+
+func (c *turnCollector) announcePaths(itemID string, paths []string) {
+	c.pathsByItem[itemID] = mergePaths(c.pathsByItem[itemID], paths)
 }
 
 func (c *turnCollector) observeCompleted(item threadItem) {

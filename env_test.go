@@ -94,49 +94,44 @@ func TestOneShotKeepsItsOwnVariables(t *testing.T) {
 	}
 }
 
-func TestStreamSpawnAppliesInjectedEnv(t *testing.T) {
+func TestAnExecRunsInTheWorkingDirectory(t *testing.T) {
+	command := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(command, []byte("#!/bin/sh\nprintf here > ran-here\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if _, err := runCmd(t.Context(), command, "", "", dir, false, nil, contracts.Prompt{Content: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ran-here")); err != nil {
+		t.Fatalf("the exec did not run in its working directory: %v", err)
+	}
+}
+
+func TestASessionStartsInItsDirectoryWithTheInjectedEnv(t *testing.T) {
 	const probeVar = "CODEX_STREAM_PROBE"
-
-	t.Run("injected value reaches the child", func(t *testing.T) {
-		dir := t.TempDir()
-		probeFile := filepath.Join(dir, "probe.txt")
-		script := fmt.Sprintf(`printf '%%s' "$%s" > %q; exec cat`, probeVar, probeFile)
-
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-
-		sess, err := startAppSession(ctx, ctx, []string{"sh", "-c", script}, "", "", dir, false, "", map[string]string{probeVar: "injected-stream-value"}, nil)
-		if err == nil {
-			defer closeChecked(t, sess)
-		}
-		got, err := os.ReadFile(probeFile)
-		if err != nil {
-			t.Fatalf("the child never wrote its probe file: %v", err)
-		}
-		if string(got) != "injected-stream-value" {
-			t.Fatalf("probe file contains %q, want %q", got, "injected-stream-value")
-		}
-	})
-
-	t.Run("nil env leaves the probe var absent", func(t *testing.T) {
-		dir := t.TempDir()
-		probeFile := filepath.Join(dir, "probe.txt")
-		script := fmt.Sprintf(`if [ -z "${%s+x}" ]; then printf ABSENT > %q; else printf 'SET:%%s' "$%s" > %q; fi; exec cat`,
-			probeVar, probeFile, probeVar, probeFile)
-
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-
-		sess, err := startAppSession(ctx, ctx, []string{"sh", "-c", script}, "", "", dir, false, "", nil, nil)
-		if err == nil {
-			defer closeChecked(t, sess)
-		}
-		got, err := os.ReadFile(probeFile)
-		if err != nil {
-			t.Fatalf("the child never wrote its probe file: %v", err)
-		}
-		if string(got) != "ABSENT" {
-			t.Fatalf("probe variable leaked into the child environment with nil injection: %q", got)
-		}
-	})
+	script := fmt.Sprintf(`printf '%%s' "${%s-ABSENT}" > probe.txt`, probeVar)
+	for name, probe := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"injected value reaches the child":    {env: map[string]string{probeVar: "injected"}, want: "injected"},
+		"nil env leaves the probe var absent": {want: "ABSENT"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			session, err := startAppSession(t.Context(), t.Context(), []string{"sh", "-c", script}, "", "", dir, false, "", probe.env, nil)
+			if err == nil {
+				closeChecked(t, session)
+				t.Fatal("a server that exits without an answer was accepted")
+			}
+			got, err := os.ReadFile(filepath.Join(dir, "probe.txt"))
+			if err != nil {
+				t.Fatalf("the child wrote no probe file in its directory: %v", err)
+			}
+			if string(got) != probe.want {
+				t.Fatalf("probe file contains %q, want %q", got, probe.want)
+			}
+		})
+	}
 }

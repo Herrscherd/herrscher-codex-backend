@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
@@ -75,8 +76,8 @@ func TestRecordedApprovalsAreAskedAndAnsweredOnTheirOwnID(t *testing.T) {
 	if len(seen) != 2 {
 		t.Fatalf("the asker saw %+v, want the file change then the command", seen)
 	}
-	if seen[0].Tool != toolWrite || seen[0].ID != "item/fileChange/requestApproval/0/thread-1/turn-1/item-1" {
-		t.Fatalf("first request = %+v, want the file change of item-1", seen[0])
+	if want := (contracts.ApprovalRequest{ID: "item/fileChange/requestApproval/0/thread-1/turn-1/item-1", Tool: toolWrite, Subject: "/work/note.txt"}); seen[0] != want {
+		t.Fatalf("first request = %+v, want %+v", seen[0], want)
 	}
 	if want := (contracts.ApprovalRequest{ID: "item/commandExecution/requestApproval/1/thread-1/turn-1/item-2", Tool: toolBash, Subject: "/usr/bin/zsh -lc 'touch probe.txt'"}); seen[1] != want {
 		t.Fatalf("second request = %+v, want %+v", seen[1], want)
@@ -167,9 +168,21 @@ func TestParseServerMessageTellsARequestFromANoticeAndAReply(t *testing.T) {
 				}
 				return
 			}
-			if message.rejection == nil || message.rejection.Message != tc.rejection {
+			if message.rejection == nil || message.rejection.message != tc.rejection {
 				t.Fatalf("rejection = %+v, want %q", message.rejection, tc.rejection)
 			}
 		})
+	}
+}
+
+func TestAFileChangeNamesEveryPathItTouches(t *testing.T) {
+	const line = `{"params":{"item":{"id":"item-1","type":"fileChange","changes":[{"path":"/work/old.go","kind":{"type":"update","move_path":"/work/new.go"}},{"path":"/work/gone.go","kind":{"type":"delete"}},{"path":"/work/kept.go","kind":{"type":"update","move_path":null}}]}}}`
+	msg, err := parseServerMessage([]byte(line))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"/work/gone.go", "/work/kept.go", "/work/new.go", "/work/old.go"}
+	if msg.params.item.kind != itemFileChange || !slices.Equal(msg.params.item.changedPaths, want) {
+		t.Fatalf("item = %+v, want the paths %q", msg.params.item, want)
 	}
 }

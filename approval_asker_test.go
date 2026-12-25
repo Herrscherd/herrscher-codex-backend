@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -268,6 +269,21 @@ func TestApprovalIDIsStablePerRequest(t *testing.T) {
 	}
 }
 
+func TestApprovalIDTellsTwoLargeNumbersApart(t *testing.T) {
+	const largest = 9007199254740992
+	seen := make(map[string]bool, 2)
+	for number := largest; number <= largest+1; number++ {
+		id, err := approvalID(methodRequest(t, number, methodApproveCommand))
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[id] = true
+	}
+	if len(seen) != 2 {
+		t.Fatalf("approval ids = %v, want one per request", seen)
+	}
+}
+
 func TestApprovalIDKeepsOnlyThePresentFields(t *testing.T) {
 	id, err := approvalID(parsedMessage(t, `{"id":7,"method":"execCommandApproval","params":{"command":"ls"}}`))
 	if err != nil {
@@ -330,6 +346,45 @@ func TestRequestSentBeforeTheTurnIdIsKnownIsServedOnceLearned(t *testing.T) {
 	}
 	if got := onlyDecision(t, sent); got != "accept" {
 		t.Fatalf("decision = %q, want accept", got)
+	}
+}
+
+func TestAFileApprovalShowsEveryPathCodexNamed(t *testing.T) {
+	const (
+		started  = `{"method":"item/started","params":{"turnId":"turn-1","item":{"id":"item-1","type":"fileChange","changes":[%s]}}}`
+		updated  = `{"method":"item/fileChange/patchUpdated","params":{"turnId":"turn-1","itemId":"item-1","changes":[%s]}}`
+		request  = `{"id":9,"method":"item/fileChange/requestApproval","params":{"turnId":"turn-1","itemId":"item-1","fileChanges":{%s}}}`
+		note     = `{"path":"/work/note.txt"}`
+		other    = `{"path":"/work/other.txt"}`
+		asked    = `"/work/asked.txt":{}`
+		root     = `{"id":9,"method":"item/fileChange/requestApproval","params":{"turnId":"turn-1","itemId":"item-1","grantRoot":"/srv"}}`
+		noChange = ""
+	)
+	for name, tc := range map[string]struct {
+		lines []string
+		want  string
+	}{
+		"a request that names another path":  {[]string{fmt.Sprintf(started, note), fmt.Sprintf(request, asked)}, "/work/asked.txt /work/note.txt"},
+		"a request after an empty notice":    {[]string{fmt.Sprintf(started, noChange), fmt.Sprintf(request, asked)}, "/work/asked.txt"},
+		"two notices of the same item":       {[]string{fmt.Sprintf(started, note), fmt.Sprintf(started, other), fmt.Sprintf(request, noChange)}, "/work/note.txt /work/other.txt"},
+		"a patch updated after its start":    {[]string{fmt.Sprintf(started, note), fmt.Sprintf(updated, other), fmt.Sprintf(request, noChange)}, "/work/note.txt /work/other.txt"},
+		"a request for a whole root":         {[]string{fmt.Sprintf(started, note), root}, "/srv /work/note.txt"},
+		"the same path named more than once": {[]string{fmt.Sprintf(started, note), fmt.Sprintf(updated, note), fmt.Sprintf(request, noChange)}, "/work/note.txt"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lines := slices.Concat([]string{`{"method":"turn/started","params":{"turn":{"id":"turn-1"}}}`}, tc.lines,
+				[]string{`{"method":"turn/completed","params":{"turn":{"id":"turn-1"}}}`})
+			var seen []contracts.ApprovalRequest
+			var sent []approvalReply
+			ctx := withAsker(t.Context(), answerWith(contracts.DecisionAllow, &seen))
+			reader := bufio.NewReader(strings.NewReader(strings.Join(lines, "\n") + "\n"))
+			if _, err := readTurn(ctx, reader, turnScope{}, nil, nil, collectReplies(&sent)); err != nil {
+				t.Fatal(err)
+			}
+			if len(seen) != 1 || seen[0].Subject != tc.want {
+				t.Fatalf("the asker saw %+v, want one request about %q", seen, tc.want)
+			}
+		})
 	}
 }
 

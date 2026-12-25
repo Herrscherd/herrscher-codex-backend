@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"sync"
 
+	"github.com/Herrscherd/herrscher-backend-kit/child"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
@@ -90,8 +91,8 @@ func (s *appSession) waitResponse(requestID int) (serverMessage, error) {
 	for {
 		line, err := s.out.ReadBytes('\n')
 		if len(line) > 0 {
-			if msg, parseErr := parseServerMessage(line); parseErr == nil && msg.id.matches(requestID) {
-				return msg, nil
+			if msg, parseErr := parseServerMessage(line); parseErr == nil && msg.answers(requestID) {
+				return msg, msg.refusal()
 			}
 		}
 		if err != nil {
@@ -134,9 +135,8 @@ func (s *appSession) initialize(resume string) error {
 func startAppSession(lifetimeCtx, turnCtx context.Context, base []string, model, effort, dir string, verbose bool, resume string, env map[string]string, approvals *approver) (*appSession, error) {
 	approvals = approvalsForTurn(turnCtx, approvals)
 	argv := appServerArgv(base, approvals != nil, selfToolsArgs(dir, env))
-	cmd := exec.CommandContext(lifetimeCtx, argv[0], argv[1:]...)
-	cmd.Dir = dir
-	cmd.Env = contracts.MergeEnv(os.Environ(), env)
+	cmd := child.Command{Argv: argv, Dir: dir, Env: contracts.MergeEnv(os.Environ(), env)}.Cmd(lifetimeCtx)
+	cmd.WaitDelay = appServerWaitDelay
 	stderr := newChildLog(dir, env)
 	cmd.Stderr = stderr
 	if verbose {
@@ -252,13 +252,11 @@ func (s *appSession) release() error {
 }
 
 func (s *appSession) stopProcess() error {
-	killErr := s.cmd.Process.Kill()
+	killErr := s.cmd.Cancel()
 	waitErr := s.cmd.Wait()
-	if _, exited := errors.AsType[*exec.ExitError](waitErr); exited && killErr == nil {
+	_, isExit := errors.AsType[*exec.ExitError](waitErr)
+	if killErr == nil && (isExit || errors.Is(waitErr, exec.ErrWaitDelay)) {
 		waitErr = nil
-	}
-	if errors.Is(killErr, os.ErrProcessDone) {
-		killErr = nil
 	}
 	return errors.Join(killErr, waitErr)
 }

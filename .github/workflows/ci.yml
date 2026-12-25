@@ -42,4 +42,4 @@ jobs:
           HERRSCHERD_READ_TOKEN: ${{ secrets.HERRSCHERD_READ_TOKEN }}
         run: git config --global url."https://x-access-token:${HERRSCHERD_READ_TOKEN}@github.com/Herrscherd/".insteadOf "https://github.com/Herrscherd/"
       - name: Model discovery on Windows
-        run: go test -race -run 'TestDiscover' .
+        run: go test -race -run 'TestDiscover|TestTheEndOfASession|TestACanceledExec' .

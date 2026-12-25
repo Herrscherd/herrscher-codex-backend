@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -35,6 +37,32 @@ func TestDiscoveryOpensItsSessionInTheOrderCodexExpects(t *testing.T) {
 `
 	if written.String() != want {
 		t.Fatalf("written = %s, want %s", written.String(), want)
+	}
+}
+
+func TestDiscoveryWaitsForTheAnswerToItsOwnRequest(t *testing.T) {
+	requests := map[string]string{
+		"a request on another kind of id": `{"id":"approval-1","method":"item/tool/requestUserInput","params":{}}`,
+		"a request on the same id":        `{"id":0,"method":"item/tool/requestUserInput","params":{}}`,
+		"an answer to another request":    `{"id":7,"result":{}}`,
+		"an answer on a fraction":         `{"id":0.5,"result":{}}`,
+	}
+	for name, before := range requests {
+		t.Run(name, func(t *testing.T) {
+			lines := before + "\n" + `{"id":0,"error":{"message":"the real answer"}}` + "\n"
+			err := runSession(io.Discard, bufio.NewReader(strings.NewReader(lines)), func(*rpcSession) error { return nil })
+			if !errors.Is(err, errCodexRPC) || !strings.Contains(err.Error(), "the real answer") {
+				t.Fatalf("err = %v, want the refusal codex answered", err)
+			}
+		})
+	}
+}
+
+func TestDiscoveryStopsOnALineThatIsNotJSON(t *testing.T) {
+	replies := bufio.NewReader(strings.NewReader("not json\n"))
+	err := runSession(io.Discard, replies, func(*rpcSession) error { return nil })
+	if err == nil || !strings.Contains(err.Error(), "decode app-server frame") {
+		t.Fatalf("err = %v, want the line refused", err)
 	}
 }
 
@@ -215,7 +243,7 @@ func requireHeartbeatStopped(t *testing.T, heartbeat string) {
 	}
 	time.Sleep(300 * time.Millisecond)
 	if after := fileSize(t, heartbeat); after != before {
-		t.Fatalf("grandchild still writing after discover returned: %d -> %d bytes", before, after)
+		t.Fatalf("grandchild still writing after its command returned: %d -> %d bytes", before, after)
 	}
 }
 
@@ -353,6 +381,15 @@ func fakeAppServerMain() {
 	if mode == heartbeatModeName {
 		beat(os.Getenv(fakeHeartbeatEnv))
 	}
+	if mode == execLeavesChild || mode == execWaitsForChild {
+		reply(os.Stdout, `{"type":"item.completed","item":{"type":"agent_message","text":"done"}}`)
+		startHeartbeatChild()
+		waitForHeartbeat(context.Background(), os.Getenv(fakeHeartbeatEnv))
+		if mode == execLeavesChild {
+			return
+		}
+		time.Sleep(time.Hour)
+	}
 	serveFakeAppServer(os.Stdin, os.Stdout, mode)
 	if mode == "linger" {
 		time.Sleep(time.Hour)
@@ -388,8 +425,8 @@ func startHeartbeatChild() {
 	}
 }
 
-func waitForHeartbeat(path string) {
-	for {
+func waitForHeartbeat(ctx context.Context, path string) {
+	for ctx.Err() == nil {
 		if info, err := os.Stat(path); err == nil && info.Size() > 0 {
 			return
 		}
@@ -401,6 +438,14 @@ func reply(out *os.File, line string) {
 	if _, err := out.WriteString(line + "\n"); err != nil {
 		panic(err)
 	}
+}
+
+func replyTo(out *os.File, request, fields string) {
+	message, err := parseServerMessage([]byte(request))
+	if err != nil {
+		panic(err)
+	}
+	reply(out, fmt.Sprintf(`{"id":%s,%s}`, message.id.wire, fields))
 }
 
 func serveFakeAppServer(in, out *os.File, mode string) {
@@ -421,7 +466,12 @@ func serveFakeAppServer(in, out *os.File, mode string) {
 		line := scanner.Text()
 		switch {
 		case strings.Contains(line, `"method":"initialize"`):
-			reply(out, `{"id":0,"result":{"userAgent":"fake"}}`)
+			replyTo(out, line, `"result":{"userAgent":"fake"}`)
+		case strings.Contains(line, `"method":"thread/start"`):
+			startHeartbeatChild()
+			waitForHeartbeat(context.Background(), os.Getenv(fakeHeartbeatEnv))
+			replyTo(out, line, `"method":"item/tool/requestUserInput","params":{}`)
+			replyTo(out, line, `"result":{"thread":{"id":"thread-1"}}`)
 		case strings.Contains(line, `"method":"account/read"`):
 			answerAccountRead(out, mode)
 		case strings.Contains(line, `"method":"model/list"`):
@@ -454,7 +504,7 @@ func answerModelList(out *os.File, mode, request string) {
 	}
 	if mode == "refusedgrandchild" {
 		startHeartbeatChild()
-		waitForHeartbeat(os.Getenv(fakeHeartbeatEnv))
+		waitForHeartbeat(context.Background(), os.Getenv(fakeHeartbeatEnv))
 	}
 	if mode == "rpcerror" || mode == "refusedgrandchild" {
 		reply(out, `{"id":1,"error":{"code":-32000,"message":"no login"}}`)
@@ -465,6 +515,7 @@ func answerModelList(out *os.File, mode, request string) {
 		return
 	}
 	reply(out, `{"method":"notice","params":{}}`)
+	reply(out, `{"id":1,"method":"item/tool/requestUserInput","params":{}}`)
 	reply(out, `{"id":1,"result":{"data":[{"model":"gpt-7","displayName":"GPT-7","hidden":false,"isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"high"}]},{"model":"gpt-secret","displayName":"Hidden","hidden":true,"supportedReasoningEfforts":[]}],"nextCursor":"next"}}`)
 }
 
