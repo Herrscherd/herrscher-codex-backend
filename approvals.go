@@ -127,9 +127,9 @@ type approvalRequest struct {
 
 func approvalSubject(msg serverMessage) (approvalRequest, bool) {
 	switch msg.method {
-	case "item/commandExecution/requestApproval", "execCommandApproval":
+	case methodApproveCommand, methodApproveExec:
 		return approvalRequest{tool: toolBash, subject: msg.params.command}, true
-	case "item/fileChange/requestApproval", "applyPatchApproval":
+	case methodApproveFiles, methodApprovePatch:
 		return approvalRequest{tool: toolWrite, subject: strings.Join(msg.params.changedPaths, " ")}, true
 	}
 	return approvalRequest{}, false

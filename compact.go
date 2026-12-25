@@ -67,7 +67,7 @@ func firstNonBlankLine(text string) string {
 
 var (
 	errCompactTimeoutNotPositive = &compactUnavailableError{reason: "a compaction timeout must be a positive duration"}
-	errCompactInstruction        = &compactUnavailableError{reason: "thread/compact/start takes no instruction, and the backend has no field for one"}
+	errCompactInstruction        = &compactUnavailableError{reason: methodCompactStart + " takes no instruction, and the backend has no field for one"}
 	errCompactNoThread           = &compactUnavailableError{reason: "no turn has run yet, so there is no thread to compact"}
 	errCompactionRejected        = errors.New("the compaction was rejected")
 	errCompactionFailed          = errors.New("the compaction turn failed")
