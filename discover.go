@@ -24,14 +24,13 @@ const (
 	appServerInitializeID = 0
 	appServerCallID       = 1
 	appServerAccountID    = 2
-	accountReadMethod     = "account/read"
 	discoverFrameMax      = 4 << 20
 	discoverWaitDelay     = 2 * time.Second
 )
 
 var (
 	errCodexRPC       = errors.New("codex app-server refused the request")
-	errModelListPages = errors.New("model/list paginates past the page limit")
+	errModelListPages = errors.New(methodModelList + " paginates past the page limit")
 	errFrameTooLarge  = errors.New("app-server frame exceeds the size limit")
 )
 
@@ -119,13 +118,13 @@ func listAppServerModels(ctx context.Context, command string, env []string) ([]c
 }
 
 func readAccount(session *rpcSession) (accountState, error) {
-	raw, err := session.request(appServerAccountID, accountReadMethod, accountReadParams{})
+	raw, err := session.request(appServerAccountID, methodAccountRead, accountReadParams{})
 	if err != nil {
 		return accountState{}, err
 	}
 	var state accountState
 	if err := json.Unmarshal(raw, &state); err != nil {
-		return accountState{}, fmt.Errorf("decode %s: %w", accountReadMethod, err)
+		return accountState{}, fmt.Errorf("decode %s: %w", methodAccountRead, err)
 	}
 	return state, nil
 }
@@ -207,13 +206,13 @@ func listAllModels(session *rpcSession) ([]codexModel, error) {
 	cursor := ""
 	for range discoverMaxPages {
 		params := modelListParams{IncludeHidden: true, Limit: discoverPageLimit, Cursor: cursor}
-		raw, err := session.request(appServerCallID, "model/list", params)
+		raw, err := session.request(appServerCallID, methodModelList, params)
 		if err != nil {
 			return nil, err
 		}
 		var result modelListPage
 		if err := json.Unmarshal(raw, &result); err != nil {
-			return nil, fmt.Errorf("decode model/list: %w", err)
+			return nil, fmt.Errorf("decode %s: %w", methodModelList, err)
 		}
 		models = append(models, result.Data...)
 		if result.NextCursor == nil || *result.NextCursor == "" {

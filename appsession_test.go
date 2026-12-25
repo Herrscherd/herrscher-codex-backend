@@ -2,6 +2,7 @@ package codex
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -68,6 +69,22 @@ func TestRequestShapes(t *testing.T) {
 				t.Fatalf("request = %s, want %s", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestASessionOpensInTheOrderCodexExpects(t *testing.T) {
+	var written bytes.Buffer
+	replies := strings.NewReader(`{"id":1,"result":{}}` + "\n" + `{"id":2,"result":{"thread":{"id":"thread-1"}}}` + "\n")
+	session := newAppSession(nopWriteCloser{&written}, replies)
+	if err := session.initialize(""); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"herrscher_codex_backend","title":"Herrscher Codex Backend","version":"0.1.0"}}}
+{"method":"initialized","params":{}}
+{"id":2,"method":"thread/start","params":{}}
+`
+	if written.String() != want || session.threadID != "thread-1" {
+		t.Fatalf("thread = %q, written = %s, want thread-1 and %s", session.threadID, written.String(), want)
 	}
 }
 

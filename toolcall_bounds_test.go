@@ -11,10 +11,10 @@ func TestOpenCallsAreBoundedPerTurn(t *testing.T) {
 	var messages []map[string]any
 	messages = append(messages, toolTurnStarted())
 	for index := 1; index <= maxOpenCalls+1; index++ {
-		messages = append(messages, toolItemNotice(methodItemStart, commandItem(numberedCallID(index), "inProgress", "step", nil)))
+		messages = append(messages, toolItemNotice(methodItemStarted, commandItem(numberedCallID(index), "inProgress", "step", nil)))
 	}
 	for index := 1; index <= maxOpenCalls+1; index++ {
-		messages = append(messages, toolItemNotice(methodItemEnd, commandItem(numberedCallID(index), "completed", "step", 0)))
+		messages = append(messages, toolItemNotice(methodItemCompleted, commandItem(numberedCallID(index), "completed", "step", 0)))
 	}
 	messages = append(messages, toolTurnCompleted())
 	events := runToolTurn(t, turnScope{threadID: toolTestThread}, messages...)
@@ -37,12 +37,12 @@ func TestOpenCallsAreBoundedPerTurn(t *testing.T) {
 func TestClosedCallFreesItsOpenSlot(t *testing.T) {
 	messages := []map[string]any{toolTurnStarted()}
 	for index := 1; index <= maxOpenCalls; index++ {
-		messages = append(messages, toolItemNotice(methodItemStart, commandItem(numberedCallID(index), "inProgress", "step", nil)))
+		messages = append(messages, toolItemNotice(methodItemStarted, commandItem(numberedCallID(index), "inProgress", "step", nil)))
 	}
 	messages = append(messages,
-		toolItemNotice(methodItemEnd, commandItem(numberedCallID(1), "completed", "step", 0)),
-		toolItemNotice(methodItemStart, commandItem(numberedCallID(maxOpenCalls+1), "inProgress", "step", nil)),
-		toolItemNotice(methodItemEnd, commandItem(numberedCallID(maxOpenCalls+1), "completed", "step", 0)),
+		toolItemNotice(methodItemCompleted, commandItem(numberedCallID(1), "completed", "step", 0)),
+		toolItemNotice(methodItemStarted, commandItem(numberedCallID(maxOpenCalls+1), "inProgress", "step", nil)),
+		toolItemNotice(methodItemCompleted, commandItem(numberedCallID(maxOpenCalls+1), "completed", "step", 0)),
 		toolTurnCompleted(),
 	)
 	events := runToolTurn(t, turnScope{threadID: toolTestThread}, messages...)
@@ -61,13 +61,13 @@ func TestStartRefusedByTheOpenBoundStaysBareAfterASlotFrees(t *testing.T) {
 	refused := numberedCallID(maxOpenCalls + 1)
 	messages := []map[string]any{toolTurnStarted()}
 	for index := 1; index <= maxOpenCalls; index++ {
-		messages = append(messages, toolItemNotice(methodItemStart, commandItem(numberedCallID(index), "inProgress", "step", nil)))
+		messages = append(messages, toolItemNotice(methodItemStarted, commandItem(numberedCallID(index), "inProgress", "step", nil)))
 	}
 	messages = append(messages,
-		toolItemNotice(methodItemStart, commandItem(refused, "inProgress", "step", nil)),
-		toolItemNotice(methodItemEnd, commandItem(numberedCallID(1), "completed", "step", 0)),
-		toolItemNotice(methodItemStart, commandItem(refused, "inProgress", "step", nil)),
-		toolItemNotice(methodItemEnd, commandItem(refused, "completed", "step", 0)),
+		toolItemNotice(methodItemStarted, commandItem(refused, "inProgress", "step", nil)),
+		toolItemNotice(methodItemCompleted, commandItem(numberedCallID(1), "completed", "step", 0)),
+		toolItemNotice(methodItemStarted, commandItem(refused, "inProgress", "step", nil)),
+		toolItemNotice(methodItemCompleted, commandItem(refused, "completed", "step", 0)),
 		toolTurnCompleted(),
 	)
 	events := runToolTurn(t, turnScope{threadID: toolTestThread}, messages...)
@@ -100,8 +100,8 @@ func TestSeenCallsAreBoundedPerTurn(t *testing.T) {
 	for index := 1; index <= maxSeenCalls+1; index++ {
 		id := numberedCallID(index)
 		messages = append(messages,
-			toolItemNotice(methodItemStart, commandItem(id, "inProgress", "step", nil)),
-			toolItemNotice(methodItemEnd, commandItem(id, "completed", "step", 0)),
+			toolItemNotice(methodItemStarted, commandItem(id, "inProgress", "step", nil)),
+			toolItemNotice(methodItemCompleted, commandItem(id, "completed", "step", 0)),
 		)
 	}
 	messages = append(messages, toolTurnCompleted())
@@ -121,16 +121,16 @@ func TestEachBoundWarnsOncePerTurn(t *testing.T) {
 	logs := captureLog(t)
 	messages := []map[string]any{toolTurnStarted()}
 	for index := 1; index <= maxOpenCalls+2; index++ {
-		messages = append(messages, toolItemNotice(methodItemStart, commandItem(numberedCallID(index), "inProgress", "step", nil)))
+		messages = append(messages, toolItemNotice(methodItemStarted, commandItem(numberedCallID(index), "inProgress", "step", nil)))
 	}
 	for index := 1; index <= maxOpenCalls+2; index++ {
-		messages = append(messages, toolItemNotice(methodItemEnd, commandItem(numberedCallID(index), "completed", "step", 0)))
+		messages = append(messages, toolItemNotice(methodItemCompleted, commandItem(numberedCallID(index), "completed", "step", 0)))
 	}
 	for index := maxOpenCalls + 3; index <= maxSeenCalls+2; index++ {
 		id := numberedCallID(index)
 		messages = append(messages,
-			toolItemNotice(methodItemStart, commandItem(id, "inProgress", "step", nil)),
-			toolItemNotice(methodItemEnd, commandItem(id, "completed", "step", 0)),
+			toolItemNotice(methodItemStarted, commandItem(id, "inProgress", "step", nil)),
+			toolItemNotice(methodItemCompleted, commandItem(id, "completed", "step", 0)),
 		)
 	}
 	messages = append(messages, toolTurnCompleted())
@@ -155,8 +155,8 @@ func TestCallIDBeyondTheLengthBoundNeverOpensACall(t *testing.T) {
 	longID := strings.Repeat("x", maxCallIDBytes+1)
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem(longID, "inProgress", "make", nil)),
-		toolItemNotice(methodItemEnd, commandItem(longID, "completed", "make", 0)),
+		toolItemNotice(methodItemStarted, commandItem(longID, "inProgress", "make", nil)),
+		toolItemNotice(methodItemCompleted, commandItem(longID, "completed", "make", 0)),
 		toolTurnCompleted(),
 	)
 
@@ -172,8 +172,8 @@ func TestCallIDAtTheLengthBoundOpensACall(t *testing.T) {
 	boundID := strings.Repeat("x", maxCallIDBytes)
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem(boundID, "inProgress", "make", nil)),
-		toolItemNotice(methodItemEnd, commandItem(boundID, "completed", "make", 0)),
+		toolItemNotice(methodItemStarted, commandItem(boundID, "inProgress", "make", nil)),
+		toolItemNotice(methodItemCompleted, commandItem(boundID, "completed", "make", 0)),
 		toolTurnCompleted(),
 	)
 

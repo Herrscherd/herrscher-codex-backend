@@ -58,13 +58,13 @@ func initializeRequest(requestID int) rpcRequest {
 
 func threadStartRequest(requestID int, model, dir, resume string) rpcRequest {
 	if resume != "" {
-		return rpcRequest{ID: requestID, Method: "thread/resume", Params: threadParams{ThreadID: resume}}
+		return rpcRequest{ID: requestID, Method: methodThreadResume, Params: threadParams{ThreadID: resume}}
 	}
-	return rpcRequest{ID: requestID, Method: "thread/start", Params: threadStartParams{Model: model, Cwd: dir}}
+	return rpcRequest{ID: requestID, Method: methodThreadStart, Params: threadStartParams{Model: model, Cwd: dir}}
 }
 
 func turnStartRequest(requestID int, thread, text, model, effort string) rpcRequest {
-	return rpcRequest{ID: requestID, Method: "turn/start", Params: turnStartParams{
+	return rpcRequest{ID: requestID, Method: methodTurnStart, Params: turnStartParams{
 		ThreadID: thread,
 		Input:    []textInput{{Type: contentText, Text: text}},
 		Model:    model,

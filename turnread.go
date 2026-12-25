@@ -166,11 +166,11 @@ func (c *turnCollector) handleNotification(msg serverMessage) error {
 		return nil
 	}
 	switch msg.method {
-	case methodTurnStart:
+	case methodTurnStarted:
 		return c.learnTurnID(params.turn.id)
-	case methodTurnEnd:
+	case methodTurnCompleted:
 		return c.observeCompletion(params.turn)
-	case methodItemStart:
+	case methodItemStarted:
 		if c.scope.compaction && params.item.kind == itemCompaction {
 			if err := c.learnTurnID(params.turnID); err != nil {
 				return err
@@ -263,9 +263,9 @@ func (c *turnCollector) handleAppEvent(msg serverMessage) {
 		if !c.scope.compaction {
 			c.appendDelta(params.delta)
 		}
-	case methodItemStart:
+	case methodItemStarted:
 		c.observeStarted(params.item)
-	case methodItemEnd:
+	case methodItemCompleted:
 		c.observeCompleted(params.item)
 	case methodError:
 		c.observeError(params)

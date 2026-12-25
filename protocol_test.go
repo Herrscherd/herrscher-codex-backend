@@ -86,6 +86,19 @@ func TestRecordedApprovalsAreAskedAndAnsweredOnTheirOwnID(t *testing.T) {
 	}
 }
 
+func TestAnApprovalIsAnsweredOnTheIDAsItArrived(t *testing.T) {
+	for _, wire := range []string{"9007199254740993", "1.0", `"req-7"`} {
+		message := parsedMessage(t, `{"id":`+wire+`,"method":"item/commandExecution/requestApproval","params":{}}`)
+		reply, err := json.Marshal(approvalResponse(message.id, true))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := `{"id":` + wire + `,"result":{"decision":"accept"}}`; string(reply) != want {
+			t.Fatalf("reply = %s, want %s", reply, want)
+		}
+	}
+}
+
 func TestParseServerMessageReadsAFieldOfAnotherTypeAsAbsent(t *testing.T) {
 	cases := []struct {
 		name string
@@ -106,6 +119,11 @@ func TestParseServerMessageReadsAFieldOfAnotherTypeAsAbsent(t *testing.T) {
 			name: "an item with one unusable field",
 			line: `{"params":{"turnId":7,"willRetry":"yes","item":{"id":"item-1","type":"agent_message","text":"ok","command":{},"exitCode":"1"}}}`,
 			want: messageParams{item: threadItem{id: "item-1", kind: itemAgentMessage, text: "ok"}},
+		},
+		{
+			name: "a number no float holds",
+			line: `{"id":1e400,"params":{"threadId":"thread-1","item":{"id":"item-1","type":"command_execution","exitCode":1e400}}}`,
+			want: messageParams{threadID: "thread-1", item: threadItem{id: "item-1", kind: itemCommand}},
 		},
 		{
 			name: "parameters that are a list",

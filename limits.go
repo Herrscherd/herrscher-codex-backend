@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	rateLimitsMethod      = "account/rateLimits/read"
 	accountLimitID        = "codex"
 	selfServeBusinessType = "self_serve_business_"
 	fiveHourSpan          = 5 * time.Hour
@@ -55,12 +54,12 @@ func readLimits(ctx context.Context, access contracts.ProbeAccess) (contracts.Li
 func (t probeTarget) limits(ctx context.Context) (contracts.LimitReport, error) {
 	var response rateLimitsResponse
 	err := callAppServer(ctx, t.argv, t.env, func(session *rpcSession) error {
-		raw, err := session.request(appServerCallID, rateLimitsMethod, rateLimitsParams{ExcludeResetCreditDetails: true})
+		raw, err := session.request(appServerCallID, methodRateLimitsRead, rateLimitsParams{ExcludeResetCreditDetails: true})
 		if err != nil {
 			return err
 		}
 		if err := json.Unmarshal(raw, &response); err != nil {
-			return fmt.Errorf("%w: decode %s: %w", contracts.ErrLimitsUnavailable, rateLimitsMethod, err)
+			return fmt.Errorf("%w: decode %s: %w", contracts.ErrLimitsUnavailable, methodRateLimitsRead, err)
 		}
 		return nil
 	})

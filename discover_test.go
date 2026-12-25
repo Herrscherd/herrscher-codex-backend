@@ -24,6 +24,20 @@ const (
 	heartbeatModeName = "heartbeat"
 )
 
+func TestDiscoveryOpensItsSessionInTheOrderCodexExpects(t *testing.T) {
+	var written bytes.Buffer
+	replies := bufio.NewReader(strings.NewReader(`{"id":0,"result":{}}` + "\n"))
+	if err := runSession(&written, replies, func(*rpcSession) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"id":0,"method":"initialize","params":{"clientInfo":{"name":"herrscher","version":"discovery"},"capabilities":{}}}
+{"method":"initialized"}
+`
+	if written.String() != want {
+		t.Fatalf("written = %s, want %s", written.String(), want)
+	}
+}
+
 func leakyStderrSecrets() []string {
 	return []string{
 		"ghp_0123456789abcdefghijklmnopqrstuvwxyz",

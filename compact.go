@@ -15,7 +15,6 @@ import (
 var _ contracts.Compactor = (*streamResponder)(nil)
 
 const (
-	methodCompactStart    = "thread/compact/start"
 	compactionTool        = "compaction"
 	compactNote           = "Context compacted by Codex, size after compaction not measured."
 	envCompactTimeout     = "CODEX_COMPACT_TIMEOUT"

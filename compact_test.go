@@ -127,11 +127,11 @@ func turnEndedAs(turnID, status string, turnError map[string]any) map[string]any
 	if turnError != nil {
 		turn[fieldError] = turnError
 	}
-	return notification(methodTurnEnd, map[string]any{fieldThreadID: "thread-1", fieldTurn: turn})
+	return notification(methodTurnCompleted, map[string]any{fieldThreadID: "thread-1", fieldTurn: turn})
 }
 
 func turnStartedNotice(turnID string) map[string]any {
-	return notification(methodTurnStart, map[string]any{fieldThreadID: "thread-1", fieldTurn: map[string]any{fieldID: turnID}})
+	return notification(methodTurnStarted, map[string]any{fieldThreadID: "thread-1", fieldTurn: map[string]any{fieldID: turnID}})
 }
 
 func errorNotice(willRetry bool, message string) map[string]any {
