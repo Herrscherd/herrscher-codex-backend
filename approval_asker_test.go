@@ -270,7 +270,7 @@ func TestApprovalIDIsStablePerRequest(t *testing.T) {
 
 func TestApprovalIDTellsTwoLargeNumbersApart(t *testing.T) {
 	const largest = 9007199254740992
-	seen := map[string]bool{}
+	seen := make(map[string]bool, 2)
 	for number := largest; number <= largest+1; number++ {
 		id, err := approvalID(methodRequest(t, number, methodApproveCommand))
 		if err != nil {
