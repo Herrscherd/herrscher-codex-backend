@@ -16,7 +16,6 @@ var _ contracts.Compactor = (*streamResponder)(nil)
 
 const (
 	methodCompactStart    = "thread/compact/start"
-	itemContextCompaction = "contextCompaction"
 	compactionTool        = "compaction"
 	compactNote           = "Context compacted by Codex, size after compaction not measured."
 	envCompactTimeout     = "CODEX_COMPACT_TIMEOUT"
@@ -133,8 +132,8 @@ func (r *streamResponder) dropSession() {
 	r.sess = nil
 }
 
-func compactStartRequest(requestID int, thread string) map[string]any {
-	return map[string]any{fieldID: requestID, fieldMethod: methodCompactStart, fieldParams: map[string]any{fieldThreadID: thread}}
+func compactStartRequest(requestID int, thread string) rpcRequest {
+	return rpcRequest{ID: requestID, Method: methodCompactStart, Params: threadParams{ThreadID: thread}}
 }
 
 func (s *appSession) Compact(ctx context.Context, onEvent func(contracts.BackendEvent)) error {
@@ -161,8 +160,4 @@ func (s *appSession) Compact(ctx context.Context, onEvent func(contracts.Backend
 		return &compactUnavailableError{reason: fmt.Sprintf("%s: %s", errCompactionFailed, turn.ErrMsg), cause: errCompactionFailed}
 	}
 	return nil
-}
-
-func isContextCompactionItem(item map[string]any) bool {
-	return stringField(item, fieldType) == itemContextCompaction
 }

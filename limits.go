@@ -25,6 +25,10 @@ const (
 	longestMonthSpan      = 31 * 24 * time.Hour
 )
 
+type rateLimitsParams struct {
+	ExcludeResetCreditDetails bool `json:"excludeResetCreditDetails"`
+}
+
 type rateLimitsResponse struct {
 	RateLimits rateLimitSnapshot            `json:"rateLimits"`
 	ByLimitID  map[string]rateLimitSnapshot `json:"rateLimitsByLimitId"`
@@ -51,7 +55,7 @@ func readLimits(ctx context.Context, access contracts.ProbeAccess) (contracts.Li
 func (t probeTarget) limits(ctx context.Context) (contracts.LimitReport, error) {
 	var response rateLimitsResponse
 	err := callAppServer(ctx, t.argv, t.env, func(session *rpcSession) error {
-		raw, err := session.request(appServerCallID, rateLimitsMethod, map[string]any{"excludeResetCreditDetails": true})
+		raw, err := session.request(appServerCallID, rateLimitsMethod, rateLimitsParams{ExcludeResetCreditDetails: true})
 		if err != nil {
 			return err
 		}

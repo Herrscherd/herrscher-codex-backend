@@ -51,36 +51,32 @@ func newAppSession(stdin io.WriteCloser, out io.Reader) *appSession {
 	return session
 }
 
-func initializeRequest(id int) map[string]any {
-	return map[string]any{fieldID: id, fieldMethod: "initialize", fieldParams: map[string]any{"clientInfo": map[string]any{"name": "herrscher_codex_backend", "title": "Herrscher Codex Backend", "version": "0.1.0"}}}
+func initializeRequest(requestID int) rpcRequest {
+	client := clientInfo{Name: "herrscher_codex_backend", Title: "Herrscher Codex Backend", Version: "0.1.0"}
+	return rpcRequest{ID: requestID, Method: methodInitialize, Params: initializeParams{ClientInfo: client}}
 }
 
-func threadStartRequest(requestID int, model, dir, resume string) map[string]any {
-	params := make(map[string]any)
-	if model != "" {
-		params["model"] = model
-	}
-	if dir != "" {
-		params["cwd"] = dir
-	}
+func threadStartRequest(requestID int, model, dir, resume string) rpcRequest {
 	if resume != "" {
-		return map[string]any{fieldID: requestID, fieldMethod: "thread/resume", fieldParams: map[string]any{fieldThreadID: resume}}
+		return rpcRequest{ID: requestID, Method: "thread/resume", Params: threadParams{ThreadID: resume}}
 	}
-	return map[string]any{fieldID: requestID, fieldMethod: "thread/start", fieldParams: params}
+	return rpcRequest{ID: requestID, Method: "thread/start", Params: threadStartParams{Model: model, Cwd: dir}}
 }
 
-func turnStartRequest(requestID int, thread, text, model, effort string) map[string]any {
-	params := map[string]any{fieldThreadID: thread, fieldInput: []any{map[string]any{fieldType: contentText, fieldText: text}}}
-	if model != "" {
-		params["model"] = model
-	}
-	if effort != "" {
-		params["effort"] = effort
-	}
-	return map[string]any{fieldID: requestID, fieldMethod: "turn/start", fieldParams: params}
+func turnStartRequest(requestID int, thread, text, model, effort string) rpcRequest {
+	return rpcRequest{ID: requestID, Method: "turn/start", Params: turnStartParams{
+		ThreadID: thread,
+		Input:    []textInput{{Type: contentText, Text: text}},
+		Model:    model,
+		Effort:   effort,
+	}}
 }
 
-func (s *appSession) write(msg map[string]any) error {
+func (s *appSession) reply(reply approvalReply) error {
+	return s.write(reply)
+}
+
+func (s *appSession) write(msg any) error {
 	payload, err := json.Marshal(msg)
 	if err != nil {
 		return err
@@ -90,19 +86,16 @@ func (s *appSession) write(msg map[string]any) error {
 	return err
 }
 
-func (s *appSession) waitResponse(requestID int) (map[string]any, error) {
+func (s *appSession) waitResponse(requestID int) (serverMessage, error) {
 	for {
 		line, err := s.out.ReadBytes('\n')
 		if len(line) > 0 {
-			var msg map[string]any
-			if json.Unmarshal(line, &msg) == nil {
-				if n, ok := msg[fieldID].(float64); ok && int(n) == requestID {
-					return msg, nil
-				}
+			if msg, parseErr := parseServerMessage(line); parseErr == nil && msg.id.matches(requestID) {
+				return msg, nil
 			}
 		}
 		if err != nil {
-			return nil, err
+			return serverMessage{}, err
 		}
 	}
 }
@@ -116,7 +109,7 @@ func (s *appSession) initialize(resume string) error {
 	if _, err := s.waitResponse(requestID); err != nil {
 		return err
 	}
-	if err := s.write(map[string]any{fieldMethod: "initialized", fieldParams: make(map[string]any)}); err != nil {
+	if err := s.write(rpcNotice{Method: methodInitialized, Params: noParams{}}); err != nil {
 		return err
 	}
 	requestID = s.nextID
@@ -128,9 +121,7 @@ func (s *appSession) initialize(resume string) error {
 	if err != nil {
 		return err
 	}
-	result := mapField(msg, fieldResult)
-	thread := mapField(result, fieldThread)
-	s.threadID = stringField(thread, fieldID)
+	s.threadID = msg.resultThreadID
 	if s.threadID == "" {
 		s.threadID = resume
 	}
@@ -224,7 +215,7 @@ func (s *appSession) Send(ctx context.Context, text string, onEvent func(contrac
 func (s *appSession) awaitTurn(ctx context.Context, scope turnScope, onEvent func(contracts.BackendEvent)) (turnResult, error) {
 	result := make(chan turnOutcome, 1)
 	go func() {
-		tr, err := readTurn(ctx, s.out, scope, onEvent, s.approvalsIfGated, s.write)
+		tr, err := readTurn(ctx, s.out, scope, onEvent, s.approvalsIfGated, s.reply)
 		result <- turnOutcome{turn: tr, err: err}
 	}()
 	select {

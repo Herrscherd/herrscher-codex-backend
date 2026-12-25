@@ -9,8 +9,6 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"sort"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -127,38 +125,21 @@ type approvalRequest struct {
 	tool, subject string
 }
 
-func approvalSubject(method string, params map[string]any) (approvalRequest, bool) {
-	switch method {
+func approvalSubject(msg serverMessage) (approvalRequest, bool) {
+	switch msg.method {
 	case "item/commandExecution/requestApproval", "execCommandApproval":
-		return approvalRequest{tool: toolBash, subject: stringField(params, fieldCommand)}, true
+		return approvalRequest{tool: toolBash, subject: msg.params.command}, true
 	case "item/fileChange/requestApproval", "applyPatchApproval":
-		changes := mapField(params, fieldFileChanges)
-		paths := make([]string, 0, len(changes))
-		for p := range changes {
-			paths = append(paths, p)
-		}
-		sort.Strings(paths)
-		return approvalRequest{tool: toolWrite, subject: strings.Join(paths, " ")}, true
+		return approvalRequest{tool: toolWrite, subject: strings.Join(msg.params.changedPaths, " ")}, true
 	}
 	return approvalRequest{}, false
 }
 
-func approvalID(method string, requestID any, params map[string]any) (string, error) {
-	key, ok := requestKey(requestID)
-	if !ok {
+func approvalID(msg serverMessage) (string, error) {
+	if msg.id.key == "" {
 		return "", errApprovalIDUnusable
 	}
-	return strings.Join(nonEmpty(method, key, stringField(params, fieldThreadID), turnIDOf(params), stringField(params, fieldItemID)), "/"), nil
-}
-
-func requestKey(requestID any) (string, bool) {
-	switch number := requestID.(type) {
-	case float64:
-		return strconv.FormatFloat(number, 'f', -1, 64), true
-	case string:
-		return number, number != ""
-	}
-	return "", false
+	return strings.Join(nonEmpty(msg.method, msg.id.key, msg.params.threadID, msg.params.turnID, msg.params.itemID), "/"), nil
 }
 
 func nonEmpty(values ...string) []string {
@@ -171,12 +152,12 @@ func nonEmpty(values ...string) []string {
 	return kept
 }
 
-func approvalResponse(requestID any, allow bool) map[string]any {
+func approvalResponse(answered requestID, allow bool) approvalReply {
 	decision := "decline"
 	if allow {
 		decision = "accept"
 	}
-	return map[string]any{"id": requestID, fieldResult: map[string]any{"decision": decision}}
+	return approvalReply{ID: answered, Result: approvalDecision{Decision: decision}}
 }
 
 func approvalPolicy(gated bool) string {
@@ -196,19 +177,17 @@ func approvalsForTurn(turnCtx context.Context, approvals *approver) *approver {
 	return nil
 }
 
-func answerApproval(ctx context.Context, msg map[string]any, requestID any, approvals *approver, respondHoldingSendLock func(map[string]any) error) error {
-	method := stringField(msg, fieldMethod)
-	params := mapField(msg, fieldParams)
-	request, known := approvalSubject(method, params)
+func answerApproval(ctx context.Context, msg serverMessage, approvals *approver, respondHoldingSendLock func(approvalReply) error) error {
+	request, known := approvalSubject(msg)
 	if !known {
-		return respondHoldingSendLock(approvalResponse(requestID, approvals.unrecognisedAllowed(ctx, method)))
+		return respondHoldingSendLock(approvalResponse(msg.id, approvals.unrecognisedAllowed(ctx, msg.method)))
 	}
-	approvalKey, err := approvalID(method, requestID, params)
+	approvalKey, err := approvalID(msg)
 	if err != nil {
-		slog.Error("approval declined: the request carries no usable id", "method", method, "error", err)
-		return respondHoldingSendLock(approvalResponse(requestID, false))
+		slog.Error("approval declined: the request carries no usable id", "method", msg.method, "error", err)
+		return respondHoldingSendLock(approvalResponse(msg.id, false))
 	}
-	return respondHoldingSendLock(approvalResponse(requestID, approvals.verdict(ctx, approvalKey, request)))
+	return respondHoldingSendLock(approvalResponse(msg.id, approvals.verdict(ctx, approvalKey, request)))
 }
 
 func (a *approver) unrecognisedAllowed(ctx context.Context, method string) bool {

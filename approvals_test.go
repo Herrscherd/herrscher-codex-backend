@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,58 +129,66 @@ func TestAllowDeclinesWhenTheAnswerIsUnusable(t *testing.T) {
 
 func TestApprovalSubjectCoversBothSpellings(t *testing.T) {
 	for _, m := range []string{"item/commandExecution/requestApproval", "execCommandApproval"} {
-		req, ok := approvalSubject(m, map[string]any{"command": "rm -rf /"})
+		req, ok := approvalSubject(parsedMessage(t, fmt.Sprintf(`{"method":%q,"params":{"command":"rm -rf /"}}`, m)))
 		if !ok || req.tool != "Bash" || req.subject != "rm -rf /" {
 			t.Fatalf("%s = (%+v, %v)", m, req, ok)
 		}
 	}
-	changes := map[string]any{"b.go": make(map[string]any), "a.go": make(map[string]any)}
 	for _, m := range []string{"item/fileChange/requestApproval", "applyPatchApproval"} {
-		req, ok := approvalSubject(m, map[string]any{"fileChanges": changes})
+		req, ok := approvalSubject(parsedMessage(t, fmt.Sprintf(`{"method":%q,"params":{"fileChanges":{"b.go":{},"a.go":{}}}}`, m)))
 		if !ok || req.tool != "Write" || req.subject != "a.go b.go" {
 			t.Fatalf("%s = (%+v, %v)", m, req, ok)
 		}
 	}
-	if _, ok := approvalSubject("item/somethingNew/requestApproval", nil); ok {
+	if _, ok := approvalSubject(methodRequest(t, 1, "item/somethingNew/requestApproval")); ok {
 		t.Fatal("an unknown method was claimed as known")
 	}
 }
 
 func TestApprovalResponseDeclinesRatherThanCancelling(t *testing.T) {
-	deny := approvalResponse(7, false)
-	if deny["id"] != 7 {
-		t.Fatalf("answered on id %v, want 7", deny["id"])
+	cases := []struct {
+		name    string
+		request string
+		allow   bool
+		want    string
+	}{
+		{name: "a refusal", request: `{"id":7}`, want: `{"id":7,"result":{"decision":"decline"}}`},
+		{name: "an approval", request: `{"id":7}`, allow: true, want: `{"id":7,"result":{"decision":"accept"}}`},
+		{name: "a request named by a text", request: `{"id":"req-7"}`, want: `{"id":"req-7","result":{"decision":"decline"}}`},
+		{name: "a request with a null id", request: `{"id":null}`, want: `{"id":null,"result":{"decision":"decline"}}`},
 	}
-	if got := mapField(deny, "result")["decision"]; got != "decline" {
-		t.Fatalf("decision = %v, want decline", got)
-	}
-	if got := mapField(approvalResponse(7, true), "result")["decision"]; got != "accept" {
-		t.Fatalf("decision = %v, want accept", got)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reply, err := json.Marshal(approvalResponse(parsedMessage(t, tc.request).id, tc.allow))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(reply) != tc.want {
+				t.Fatalf("reply = %s, want %s", reply, tc.want)
+			}
+		})
 	}
 }
 
 func TestAnswerApprovalAlwaysReplies(t *testing.T) {
-	var sent []map[string]any
-	respond := func(m map[string]any) error { sent = append(sent, m); return nil }
+	var sent []approvalReply
+	respond := collectReplies(&sent)
 	a := &approver{session: "api", ask: func(context.Context, string, []string) ([]byte, error) {
 		return []byte(`{"decision":"deny"}`), nil
 	}}
-	if err := answerApproval(context.Background(), map[string]any{"method": "item/somethingNew/requestApproval"}, float64(1), a, respond); err != nil {
+	if err := answerApproval(context.Background(), methodRequest(t, 1, "item/somethingNew/requestApproval"), a, respond); err != nil {
 		t.Fatal(err)
 	}
-	if err := answerApproval(context.Background(), map[string]any{
-		"method": "item/commandExecution/requestApproval",
-		"params": map[string]any{"command": "rm -rf /"},
-	}, 2, a, respond); err != nil {
+	if err := answerApproval(context.Background(), parsedMessage(t, `{"id":2,"method":"item/commandExecution/requestApproval","params":{"command":"rm -rf /"}}`), a, respond); err != nil {
 		t.Fatal(err)
 	}
 	if len(sent) != 2 {
 		t.Fatalf("sent %d replies, want 2", len(sent))
 	}
-	if got := mapField(sent[0], "result")["decision"]; got != "decline" {
+	if got := sent[0].Result.Decision; got != "decline" {
 		t.Fatalf("unknown method answered %v, want decline", got)
 	}
-	if got := mapField(sent[1], "result")["decision"]; got != "decline" {
+	if got := sent[1].Result.Decision; got != "decline" {
 		t.Fatalf("denied command answered %v, want decline", got)
 	}
 }
@@ -225,46 +235,46 @@ func TestReadTurnAnswersAnApprovalRequestMidTurn(t *testing.T) {
 {"method":"turn/started","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 `
-	var sent []map[string]any
+	var sent []approvalReply
 	a := &approver{session: "api", ask: func(context.Context, string, []string) ([]byte, error) {
 		return []byte(`{"decision":"deny"}`), nil
 	}}
 	if _, err := readTurn(context.Background(), bufio.NewReader(strings.NewReader(lines)), turnScope{}, nil, a,
-		func(m map[string]any) error { sent = append(sent, m); return nil }); err != nil {
+		collectReplies(&sent)); err != nil {
 		t.Fatal(err)
 	}
 	if len(sent) != 1 {
 		t.Fatalf("sent %d replies to one request", len(sent))
 	}
-	if sent[0]["id"] != float64(9) {
-		t.Fatalf("answered on id %v, want the request's own 9", sent[0]["id"])
+	if !sent[0].ID.matches(9) {
+		t.Fatalf("answered on id %v, want the request's own 9", sent[0].ID.key)
 	}
-	if got := mapField(sent[0], "result")["decision"]; got != "decline" {
+	if got := sent[0].Result.Decision; got != "decline" {
 		t.Fatalf("decision = %v, want decline", got)
 	}
 }
 
 func TestUnrecognisedRequestIsDeclinedInAGatedSession(t *testing.T) {
 	for _, method := range []string{"item/somethingNew/requestApproval", "auth/loginCallback"} {
-		var sent []map[string]any
+		var sent []approvalReply
 		a := &approver{session: "api"}
-		respond := func(m map[string]any) error { sent = append(sent, m); return nil }
-		if err := answerApproval(context.Background(), map[string]any{"method": method}, float64(1), a, respond); err != nil {
+		respond := collectReplies(&sent)
+		if err := answerApproval(context.Background(), methodRequest(t, 1, method), a, respond); err != nil {
 			t.Fatal(err)
 		}
-		if got := mapField(sent[0], "result")["decision"]; got != "decline" {
+		if got := sent[0].Result.Decision; got != "decline" {
 			t.Fatalf("%s answered %v, want decline", method, got)
 		}
 	}
 }
 
 func TestUnrecognisedRequestIsAcceptedWhenUngated(t *testing.T) {
-	var sent []map[string]any
-	respond := func(m map[string]any) error { sent = append(sent, m); return nil }
-	if err := answerApproval(context.Background(), map[string]any{"method": "item/somethingNew/requestApproval"}, float64(1), nil, respond); err != nil {
+	var sent []approvalReply
+	respond := collectReplies(&sent)
+	if err := answerApproval(context.Background(), methodRequest(t, 1, "item/somethingNew/requestApproval"), nil, respond); err != nil {
 		t.Fatal(err)
 	}
-	if got := mapField(sent[0], "result")["decision"]; got != "accept" {
+	if got := sent[0].Result.Decision; got != "accept" {
 		t.Fatalf("ungated session answered %v, want accept", got)
 	}
 }
@@ -283,11 +293,11 @@ func TestAnswerApprovalWarnsOnceOnUnrecognisedApprovalRequest(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var warned strings.Builder
 			a := &approver{session: "api", warn: &warned}
-			respond := func(map[string]any) error { return nil }
-			if err := answerApproval(context.Background(), map[string]any{"method": tc.method}, float64(1), a, respond); err != nil {
+			respond := func(approvalReply) error { return nil }
+			if err := answerApproval(context.Background(), methodRequest(t, 1, tc.method), a, respond); err != nil {
 				t.Fatal(err)
 			}
-			if err := answerApproval(context.Background(), map[string]any{"method": tc.method}, float64(2), a, respond); err != nil {
+			if err := answerApproval(context.Background(), methodRequest(t, 2, tc.method), a, respond); err != nil {
 				t.Fatal(err)
 			}
 			got := strings.Contains(warned.String(), tc.method)
@@ -309,7 +319,7 @@ func TestUnrecognisedMethodWarnsOnlyOnceInATurnWithoutAnApprover(t *testing.T) {
 {"method":"turn/completed","params":{"turn":{"id":"turn-1","status":"completed"}}}
 `
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, nil))
-	var sent []map[string]any
+	var sent []approvalReply
 	warnings := captureStderr(t, func() {
 		if _, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{}, nil, nil, collectReplies(&sent)); err != nil {
 			t.Error(err)
@@ -326,10 +336,10 @@ func TestUnrecognisedMethodWarnsOnlyOnceInATurnWithoutAnApprover(t *testing.T) {
 func TestUnrecognisedMethodWarnsOnlyOnceForAnApproverWithItsOwnWriter(t *testing.T) {
 	var warned strings.Builder
 	a := &approver{session: "api", warn: &warned}
-	respond := func(map[string]any) error { return nil }
+	respond := func(approvalReply) error { return nil }
 	for number := range 3 {
-		msg := map[string]any{"method": "item/ownWriter/requestApproval"}
-		if err := answerApproval(withAsker(context.Background(), answerWith(contracts.DecisionAllow, nil)), msg, float64(number+1), a, respond); err != nil {
+		msg := methodRequest(t, number+1, "item/ownWriter/requestApproval")
+		if err := answerApproval(withAsker(context.Background(), answerWith(contracts.DecisionAllow, nil)), msg, a, respond); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -343,8 +353,8 @@ func TestAnswerApprovalReturnsRespondError(t *testing.T) {
 	a := &approver{session: "api", ask: func(context.Context, string, []string) ([]byte, error) {
 		return []byte(`{"decision":"allow"}`), nil
 	}}
-	respond := func(map[string]any) error { return sentinel }
-	if err := answerApproval(context.Background(), map[string]any{"method": "item/somethingNew/requestApproval"}, float64(1), a, respond); !errors.Is(err, sentinel) {
+	respond := func(approvalReply) error { return sentinel }
+	if err := answerApproval(context.Background(), methodRequest(t, 1, "item/somethingNew/requestApproval"), a, respond); !errors.Is(err, sentinel) {
 		t.Fatalf("err=%v, want the respond error", err)
 	}
 }
