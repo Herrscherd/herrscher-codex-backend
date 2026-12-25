@@ -76,7 +76,7 @@ func TestReadTurnDistinguishesAStartedTurnFromASilentServer(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := readTurn(context.Background(), bufio.NewReader(strings.NewReader(tc.stream)), turnScope{}, nil, nil, func(map[string]any) error { return nil })
+			_, err := readTurn(context.Background(), bufio.NewReader(strings.NewReader(tc.stream)), turnScope{}, nil, nil, func(approvalReply) error { return nil })
 			if err == nil {
 				t.Fatal("want an error")
 			}
@@ -96,7 +96,7 @@ func TestRequestNamingAnotherTurnIsDeclinedWithoutAskingTheAsker(t *testing.T) {
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-2"}}}
 `
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 	if _, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1"}, nil, nil, collectReplies(&sent)); err != nil {
 		t.Fatal(err)
@@ -115,7 +115,7 @@ func TestLeftoverRequestOfAPreviousTurnIsDeclinedForTheReadingTurn(t *testing.T)
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-2"}}}
 `
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 	if _, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1"}, nil, nil, collectReplies(&sent)); err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestRequestWithoutTurnIdIsDeclinedWithAWarningAndNoAskerCall(t *testing.T) 
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 `
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	var err error
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 	warnings := captureStderr(t, func() {
@@ -160,7 +160,7 @@ func TestServerRequestWithoutTurnIdThatIsNotAnApprovalKeepsItsHandling(t *testin
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 `
 	t.Run("without an approver or an asker it is accepted as before", func(t *testing.T) {
-		var sent []map[string]any
+		var sent []approvalReply
 		var err error
 		warnings := captureStderr(t, func() {
 			_, err = readTurn(context.Background(), bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1"}, nil, nil, collectReplies(&sent))
@@ -177,7 +177,7 @@ func TestServerRequestWithoutTurnIdThatIsNotAnApprovalKeepsItsHandling(t *testin
 	})
 	t.Run("with a turn's asker it is declined as before, the asker not called", func(t *testing.T) {
 		var seen []contracts.ApprovalRequest
-		var sent []map[string]any
+		var sent []approvalReply
 		ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 		var err error
 		warnings := captureStderr(t, func() {
@@ -201,7 +201,7 @@ func TestServerRequestWithoutTurnIdThatIsNotAnApprovalKeepsItsHandling(t *testin
 func TestParkedRequestIsDeclinedAtEOFWithAReadFailure(t *testing.T) {
 	lines := `{"id":9,"method":"item/commandExecution/requestApproval","params":{"threadId":"t1","turnId":"turn-1","itemId":"item-1","command":"ls"}}` + "\n"
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 	_, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1"}, nil, nil, collectReplies(&sent))
 	if !errors.Is(err, io.EOF) {
@@ -261,7 +261,7 @@ func TestRequestWithoutTurnIdIsDeclinedWithoutAnApproverOrAsker(t *testing.T) {
 {"id":10,"method":"item/commandExecution/requestApproval","params":{"threadId":"t1","turnId":"","itemId":"item-2","command":"pwd"}}
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 `
-	var sent []map[string]any
+	var sent []approvalReply
 	var err error
 	warnings := captureStderr(t, func() {
 		_, err = readTurn(context.Background(), bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1"}, nil, nil, collectReplies(&sent))
@@ -273,7 +273,7 @@ func TestRequestWithoutTurnIdIsDeclinedWithoutAnApproverOrAsker(t *testing.T) {
 		t.Fatalf("sent %d replies, want 2", len(sent))
 	}
 	for _, reply := range sent {
-		if got := mapField(reply, fieldResult)["decision"]; got != "decline" {
+		if got := reply.Result.Decision; got != "decline" {
 			t.Fatalf("decision = %v, want decline", got)
 		}
 	}
@@ -286,7 +286,7 @@ func TestWriteFailureDuringTheFinalDeclineIsJoined(t *testing.T) {
 	lines := `{"id":9,"method":"item/commandExecution/requestApproval","params":{"threadId":"t1","turnId":"turn-1","itemId":"item-1","command":"ls"}}` + "\n"
 	session := newAppSession(brokenWriteCloser{err: errNoWrite}, strings.NewReader(""))
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, nil))
-	_, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1"}, nil, nil, session.write)
+	_, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1"}, nil, nil, session.reply)
 	if !errors.Is(err, errNoWrite) {
 		t.Fatalf("err = %v, want the stdin failure joined to the read failure", err)
 	}
@@ -301,7 +301,7 @@ func TestParkedRequestIsServedAfterACompactionItemStarts(t *testing.T) {
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 `
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 	if _, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1", compaction: true}, nil, nil, collectReplies(&sent)); err != nil {
 		t.Fatal(err)
@@ -321,7 +321,7 @@ func TestParkedRequestsAreServedInArrivalOrder(t *testing.T) {
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 `
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 	if _, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1"}, nil, nil, collectReplies(&sent)); err != nil {
 		t.Fatal(err)
@@ -329,7 +329,7 @@ func TestParkedRequestsAreServedInArrivalOrder(t *testing.T) {
 	if len(seen) != 2 || seen[0].Subject != "first" || seen[1].Subject != "second" {
 		t.Fatalf("the asker saw %v, want first then second", seen)
 	}
-	if len(sent) != 2 || sent[0]["id"] != float64(9) || sent[1]["id"] != float64(10) {
+	if len(sent) != 2 || !sent[0].ID.matches(9) || !sent[1].ID.matches(10) {
 		t.Fatalf("replies went out in the wrong order: %v", sent)
 	}
 }

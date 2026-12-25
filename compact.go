@@ -15,8 +15,6 @@ import (
 var _ contracts.Compactor = (*streamResponder)(nil)
 
 const (
-	methodCompactStart    = "thread/compact/start"
-	itemContextCompaction = "contextCompaction"
 	compactionTool        = "compaction"
 	compactNote           = "Context compacted by Codex, size after compaction not measured."
 	envCompactTimeout     = "CODEX_COMPACT_TIMEOUT"
@@ -69,7 +67,7 @@ func firstNonBlankLine(text string) string {
 
 var (
 	errCompactTimeoutNotPositive = &compactUnavailableError{reason: "a compaction timeout must be a positive duration"}
-	errCompactInstruction        = &compactUnavailableError{reason: "thread/compact/start takes no instruction, and the backend has no field for one"}
+	errCompactInstruction        = &compactUnavailableError{reason: methodCompactStart + " takes no instruction, and the backend has no field for one"}
 	errCompactNoThread           = &compactUnavailableError{reason: "no turn has run yet, so there is no thread to compact"}
 	errCompactionRejected        = errors.New("the compaction was rejected")
 	errCompactionFailed          = errors.New("the compaction turn failed")
@@ -133,8 +131,8 @@ func (r *streamResponder) dropSession() {
 	r.sess = nil
 }
 
-func compactStartRequest(requestID int, thread string) map[string]any {
-	return map[string]any{fieldID: requestID, fieldMethod: methodCompactStart, fieldParams: map[string]any{fieldThreadID: thread}}
+func compactStartRequest(requestID int, thread string) rpcRequest {
+	return rpcRequest{ID: requestID, Method: methodCompactStart, Params: threadParams{ThreadID: thread}}
 }
 
 func (s *appSession) Compact(ctx context.Context, onEvent func(contracts.BackendEvent)) error {
@@ -161,8 +159,4 @@ func (s *appSession) Compact(ctx context.Context, onEvent func(contracts.Backend
 		return &compactUnavailableError{reason: fmt.Sprintf("%s: %s", errCompactionFailed, turn.ErrMsg), cause: errCompactionFailed}
 	}
 	return nil
-}
-
-func isContextCompactionItem(item map[string]any) bool {
-	return stringField(item, fieldType) == itemContextCompaction
 }

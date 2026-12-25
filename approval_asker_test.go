@@ -49,30 +49,38 @@ func closeLogged(t *testing.T, closeSession func() error) {
 	}
 }
 
-func collectReplies(sent *[]map[string]any) func(map[string]any) error {
-	return func(m map[string]any) error {
-		*sent = append(*sent, m)
+func collectReplies(sent *[]approvalReply) func(approvalReply) error {
+	return func(reply approvalReply) error {
+		*sent = append(*sent, reply)
 		return nil
 	}
 }
 
-func commandApprovalMsg() map[string]any {
-	return map[string]any{
-		"method": "item/commandExecution/requestApproval",
-		"params": map[string]any{"threadId": "t1", "turnId": "turn-1", "itemId": "item-1", "command": "rm -rf /"},
-	}
+func commandApprovalMsg(t *testing.T) serverMessage {
+	t.Helper()
+	return parsedMessage(t, `{"id":9,"method":"item/commandExecution/requestApproval","params":{"threadId":"t1","turnId":"turn-1","itemId":"item-1","command":"rm -rf /"}}`)
 }
 
-func onlyDecision(t *testing.T, sent []map[string]any) string {
+func methodRequest(t *testing.T, requestID int, method string) serverMessage {
+	t.Helper()
+	return parsedMessage(t, fmt.Sprintf(`{"id":%d,"method":%q}`, requestID, method))
+}
+
+func parsedMessage(t *testing.T, line string) serverMessage {
+	t.Helper()
+	message, err := parseServerMessage([]byte(line))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return message
+}
+
+func onlyDecision(t *testing.T, sent []approvalReply) string {
 	t.Helper()
 	if len(sent) != 1 {
 		t.Fatalf("sent %d replies, want 1", len(sent))
 	}
-	decision, isText := mapField(sent[0], fieldResult)["decision"].(string)
-	if !isText {
-		t.Fatalf("the reply carries no decision: %v", sent[0])
-	}
-	return decision
+	return sent[0].Result.Decision
 }
 
 func TestAskerAnswerDecidesTheTurn(t *testing.T) {
@@ -87,10 +95,10 @@ func TestAskerAnswerDecidesTheTurn(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var seen []contracts.ApprovalRequest
-			var sent []map[string]any
+			var sent []approvalReply
 			a := &approver{session: "api", ask: subProcessMustNotRun(t)}
 			ctx := withAsker(context.Background(), answerWith(tc.decision, &seen))
-			if err := answerApproval(ctx, commandApprovalMsg(), float64(9), a, collectReplies(&sent)); err != nil {
+			if err := answerApproval(ctx, commandApprovalMsg(t), a, collectReplies(&sent)); err != nil {
 				t.Fatal(err)
 			}
 			if got := onlyDecision(t, sent); got != tc.want {
@@ -104,9 +112,9 @@ func TestAskerAnswerDecidesTheTurn(t *testing.T) {
 }
 
 func TestAskerAnswersTheRequestWithoutAnyApprover(t *testing.T) {
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, nil))
-	if err := answerApproval(ctx, commandApprovalMsg(), float64(9), nil, collectReplies(&sent)); err != nil {
+	if err := answerApproval(ctx, commandApprovalMsg(t), nil, collectReplies(&sent)); err != nil {
 		t.Fatal(err)
 	}
 	if got := onlyDecision(t, sent); got != "accept" {
@@ -128,9 +136,9 @@ func TestAskerFailuresDeclineTheTurn(t *testing.T) {
 	}
 	for name, asker := range cases {
 		t.Run(name, func(t *testing.T) {
-			var sent []map[string]any
+			var sent []approvalReply
 			a := &approver{session: "api", ask: subProcessMustNotRun(t)}
-			if err := answerApproval(withAsker(context.Background(), asker), commandApprovalMsg(), float64(9), a, collectReplies(&sent)); err != nil {
+			if err := answerApproval(withAsker(context.Background(), asker), commandApprovalMsg(t), a, collectReplies(&sent)); err != nil {
 				t.Fatal(err)
 			}
 			if got := onlyDecision(t, sent); got != "decline" {
@@ -149,8 +157,8 @@ func TestAskerIsNotTrustedOnceTheTurnEnds(t *testing.T) {
 			asked = true
 			return contracts.ApprovalAnswer{ID: req.ID, Decision: contracts.DecisionAllow}
 		}
-		var sent []map[string]any
-		if err := answerApproval(withAsker(ctx, asker), commandApprovalMsg(), float64(9), nil, collectReplies(&sent)); err != nil {
+		var sent []approvalReply
+		if err := answerApproval(withAsker(ctx, asker), commandApprovalMsg(t), nil, collectReplies(&sent)); err != nil {
 			t.Fatal(err)
 		}
 		if asked {
@@ -167,8 +175,8 @@ func TestAskerIsNotTrustedOnceTheTurnEnds(t *testing.T) {
 			cancel()
 			return contracts.ApprovalAnswer{ID: req.ID, Decision: contracts.DecisionAllow}
 		}
-		var sent []map[string]any
-		if err := answerApproval(withAsker(ctx, asker), commandApprovalMsg(), float64(9), nil, collectReplies(&sent)); err != nil {
+		var sent []approvalReply
+		if err := answerApproval(withAsker(ctx, asker), commandApprovalMsg(t), nil, collectReplies(&sent)); err != nil {
 			t.Fatal(err)
 		}
 		if got := onlyDecision(t, sent); got != "decline" {
@@ -187,8 +195,8 @@ func TestUnrecognisedRequestIsDeclinedWithWarningWhenAnAskerIsPresent(t *testing
 	}
 	for name, a := range cases {
 		t.Run(name, func(t *testing.T) {
-			var sent []map[string]any
-			if err := answerApproval(ctx, map[string]any{"method": method}, float64(1), a, collectReplies(&sent)); err != nil {
+			var sent []approvalReply
+			if err := answerApproval(ctx, methodRequest(t, 1, method), a, collectReplies(&sent)); err != nil {
 				t.Fatal(err)
 			}
 			if got := onlyDecision(t, sent); got != "decline" {
@@ -225,9 +233,9 @@ func captureStderr(t *testing.T, run func()) string {
 func TestUnrecognisedRequestWarnsWhenNoApproverAnswersForAnAsker(t *testing.T) {
 	const method = "item/somethingNew/requestApproval"
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, nil))
-	var sent []map[string]any
+	var sent []approvalReply
 	warnings := captureStderr(t, func() {
-		if err := answerApproval(ctx, map[string]any{"method": method}, float64(1), nil, collectReplies(&sent)); err != nil {
+		if err := answerApproval(ctx, methodRequest(t, 1, method), nil, collectReplies(&sent)); err != nil {
 			t.Error(err)
 		}
 	})
@@ -240,17 +248,18 @@ func TestUnrecognisedRequestWarnsWhenNoApproverAnswersForAnAsker(t *testing.T) {
 }
 
 func TestApprovalIDIsStablePerRequest(t *testing.T) {
-	const method = "item/commandExecution/requestApproval"
-	params := map[string]any{"threadId": "t1", "turnId": "turn-1", "itemId": "item-1"}
-	first, err := approvalID(method, float64(9), params)
+	request := func(requestID int) serverMessage {
+		return parsedMessage(t, fmt.Sprintf(`{"id":%d,"method":"item/commandExecution/requestApproval","params":{"threadId":"t1","turnId":"turn-1","itemId":"item-1"}}`, requestID))
+	}
+	first, err := approvalID(request(9))
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := approvalID(method, float64(9), params)
+	again, err := approvalID(request(9))
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := approvalID(method, float64(10), params)
+	other, err := approvalID(request(10))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +269,7 @@ func TestApprovalIDIsStablePerRequest(t *testing.T) {
 }
 
 func TestApprovalIDKeepsOnlyThePresentFields(t *testing.T) {
-	id, err := approvalID("execCommandApproval", float64(7), map[string]any{"command": "ls"})
+	id, err := approvalID(parsedMessage(t, `{"id":7,"method":"execCommandApproval","params":{"command":"ls"}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,10 +280,10 @@ func TestApprovalIDKeepsOnlyThePresentFields(t *testing.T) {
 
 func TestNullRequestIdIsDeclinedWithoutAskingTheAsker(t *testing.T) {
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
-	msg := map[string]any{"id": nil, "method": "execCommandApproval", "params": map[string]any{"command": "rm -rf /"}}
-	if err := answerApproval(ctx, msg, nil, nil, collectReplies(&sent)); err != nil {
+	msg := parsedMessage(t, `{"id":null,"method":"execCommandApproval","params":{"command":"rm -rf /"}}`)
+	if err := answerApproval(ctx, msg, nil, collectReplies(&sent)); err != nil {
 		t.Fatal(err)
 	}
 	if len(seen) != 0 {
@@ -291,7 +300,7 @@ func TestRequestFromAnotherThreadIsDeclinedWithoutAskingTheAsker(t *testing.T) {
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 `
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 	if _, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1"}, nil, nil, collectReplies(&sent)); err != nil {
 		t.Fatal(err)
@@ -311,7 +320,7 @@ func TestRequestSentBeforeTheTurnIdIsKnownIsServedOnceLearned(t *testing.T) {
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 `
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 	if _, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1", requestID: 7}, nil, nil, collectReplies(&sent)); err != nil {
 		t.Fatal(err)
@@ -330,7 +339,7 @@ func TestParkedRequestOfAnotherTurnIsDeclinedWithoutAskingTheAsker(t *testing.T)
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 `
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 	if _, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1"}, nil, nil, collectReplies(&sent)); err != nil {
 		t.Fatal(err)
@@ -353,7 +362,7 @@ func TestRequestsBeyondTheParkingBoundAreDeclinedWithoutAskingTheAsker(t *testin
 		`{"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}`,
 	)
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 	if _, err := readTurn(ctx, bufio.NewReader(strings.NewReader(strings.Join(lines, "\n")+"\n")), turnScope{threadID: "t1"}, nil, nil, collectReplies(&sent)); err != nil {
 		t.Fatal(err)
@@ -364,7 +373,7 @@ func TestRequestsBeyondTheParkingBoundAreDeclinedWithoutAskingTheAsker(t *testin
 	if len(sent) != maxParkedRequests+1 {
 		t.Fatalf("sent %d replies, want one per request (%d)", len(sent), maxParkedRequests+1)
 	}
-	if got := mapField(sent[0], fieldResult)["decision"]; got != "decline" {
+	if got := sent[0].Result.Decision; got != "decline" {
 		t.Fatalf("the request beyond the bound got %v first, want decline before the parked ones are served", got)
 	}
 }
@@ -374,7 +383,7 @@ func TestTurnEndingWithoutItsIdDeclinesItsParkedRequests(t *testing.T) {
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 `
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 	if _, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1"}, nil, nil, collectReplies(&sent)); err == nil {
 		t.Fatal("a turn that ends without its id should report the read failure")
@@ -393,7 +402,7 @@ func TestApprovalWithoutIdIsNotAnsweredNorAsked(t *testing.T) {
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 `
 	var seen []contracts.ApprovalRequest
-	var sent []map[string]any
+	var sent []approvalReply
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, &seen))
 	if _, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{threadID: "t1"}, nil, nil, collectReplies(&sent)); err != nil {
 		t.Fatal(err)
@@ -408,7 +417,7 @@ func TestReadTurnAnswersWithTheTurnAsker(t *testing.T) {
 {"id":9,"method":"item/commandExecution/requestApproval","params":{"threadId":"t1","turnId":"turn-1","itemId":"item-1","command":"rm -rf /"}}
 {"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1"}}}
 `
-	var sent []map[string]any
+	var sent []approvalReply
 	a := &approver{session: "api", ask: subProcessMustNotRun(t)}
 	ctx := withAsker(context.Background(), answerWith(contracts.DecisionAllow, nil))
 	if _, err := readTurn(ctx, bufio.NewReader(strings.NewReader(lines)), turnScope{}, nil, a, collectReplies(&sent)); err != nil {

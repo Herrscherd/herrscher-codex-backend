@@ -19,7 +19,7 @@ const (
 func TestCommandStartCarriesItsItemIDAsTheStartedCall(t *testing.T) {
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem("call-1", "inProgress", "go test ./...", nil)),
+		toolItemNotice(methodItemStarted, commandItem("call-1", "inProgress", "go test ./...", nil)),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, eventResult}) {
@@ -38,8 +38,8 @@ func TestCommandStartCarriesItsItemIDAsTheStartedCall(t *testing.T) {
 func TestSuccessfulCommandEndsItsCallAsSucceeded(t *testing.T) {
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem("call-1", "inProgress", "go test ./...", nil)),
-		toolItemNotice(methodItemEnd, commandItem("call-1", "completed", "go test ./...", 0)),
+		toolItemNotice(methodItemStarted, commandItem("call-1", "inProgress", "go test ./...", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-1", "completed", "go test ./...", 0)),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindToolDone, eventResult}) {
@@ -58,8 +58,8 @@ func TestSuccessfulCommandEndsItsCallAsSucceeded(t *testing.T) {
 func TestCommandExitingNonZeroEndsItsCallAsFailedWithTheExitCode(t *testing.T) {
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem("call-2", "inProgress", "go vet ./...", nil)),
-		toolItemNotice(methodItemEnd, commandItem("call-2", "failed", "go vet ./...", 2)),
+		toolItemNotice(methodItemStarted, commandItem("call-2", "inProgress", "go vet ./...", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-2", "failed", "go vet ./...", 2)),
 		toolTurnCompleted(),
 	)
 	call := mustToolCall(t, events[len(events)-2])
@@ -99,8 +99,8 @@ func TestCommandOutcomeEndsItsCallWithTheStateOfItsItem(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			events := runToolTurn(t, turnScope{threadID: toolTestThread},
 				toolTurnStarted(),
-				toolItemNotice(methodItemStart, commandItem("call-3", "inProgress", "make", nil)),
-				toolItemNotice(methodItemEnd, commandItem("call-3", tt.status, "make", tt.exitCode)),
+				toolItemNotice(methodItemStarted, commandItem("call-3", "inProgress", "make", nil)),
+				toolItemNotice(methodItemCompleted, commandItem("call-3", tt.status, "make", tt.exitCode)),
 				toolTurnCompleted(),
 			)
 			call := mustToolCall(t, events[len(events)-2])
@@ -114,8 +114,8 @@ func TestCommandOutcomeEndsItsCallWithTheStateOfItsItem(t *testing.T) {
 func TestCommandStillInProgressAtItsEndEmitsTheStartOnly(t *testing.T) {
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem("call-4", "inProgress", "sleep 1", nil)),
-		toolItemNotice(methodItemEnd, commandItem("call-4", "inProgress", "sleep 1", nil)),
+		toolItemNotice(methodItemStarted, commandItem("call-4", "inProgress", "sleep 1", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-4", "inProgress", "sleep 1", nil)),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, eventResult}) {
@@ -128,8 +128,8 @@ func TestCommandWithoutItemIDEmitsAStartWithoutACall(t *testing.T) {
 	delete(item, fieldID)
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, item),
-		toolItemNotice(methodItemEnd, item),
+		toolItemNotice(methodItemStarted, item),
+		toolItemNotice(methodItemCompleted, item),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, eventResult}) {
@@ -143,8 +143,8 @@ func TestCommandWithoutItemIDEmitsAStartWithoutACall(t *testing.T) {
 func TestCommandWithoutTextEmitsNeitherStartNorFinish(t *testing.T) {
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem("call-6", "inProgress", "", nil)),
-		toolItemNotice(methodItemEnd, commandItem("call-6", "completed", "", 0)),
+		toolItemNotice(methodItemStarted, commandItem("call-6", "inProgress", "", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-6", "completed", "", 0)),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{eventResult}) {
@@ -155,8 +155,8 @@ func TestCommandWithoutTextEmitsNeitherStartNorFinish(t *testing.T) {
 func TestCommandFinishWithoutTextClosesItsOpenCall(t *testing.T) {
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem("call-6", "inProgress", "ls", nil)),
-		toolItemNotice(methodItemEnd, commandItem("call-6", "completed", "", 0)),
+		toolItemNotice(methodItemStarted, commandItem("call-6", "inProgress", "ls", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-6", "completed", "", 0)),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindToolDone, eventResult}) {
@@ -170,9 +170,9 @@ func TestCommandFinishWithoutTextClosesItsOpenCall(t *testing.T) {
 func TestRepeatedStartOfAnOpenCallEmitsAToolEventWithoutCall(t *testing.T) {
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem("call-7", "inProgress", "go test ./...", nil)),
-		toolItemNotice(methodItemStart, commandItem("call-7", "inProgress", "go test ./...", nil)),
-		toolItemNotice(methodItemEnd, commandItem("call-7", "completed", "go test ./...", 0)),
+		toolItemNotice(methodItemStarted, commandItem("call-7", "inProgress", "go test ./...", nil)),
+		toolItemNotice(methodItemStarted, commandItem("call-7", "inProgress", "go test ./...", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-7", "completed", "go test ./...", 0)),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindTool, contracts.BackendKindToolDone, eventResult}) {
@@ -189,9 +189,9 @@ func TestRepeatedStartOfAnOpenCallEmitsAToolEventWithoutCall(t *testing.T) {
 func TestRepeatedFinishOfACallEmitsOnce(t *testing.T) {
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem("call-8", "inProgress", "make", nil)),
-		toolItemNotice(methodItemEnd, commandItem("call-8", "completed", "make", 0)),
-		toolItemNotice(methodItemEnd, commandItem("call-8", "completed", "make", 0)),
+		toolItemNotice(methodItemStarted, commandItem("call-8", "inProgress", "make", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-8", "completed", "make", 0)),
+		toolItemNotice(methodItemCompleted, commandItem("call-8", "completed", "make", 0)),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindToolDone, eventResult}) {
@@ -202,7 +202,7 @@ func TestRepeatedFinishOfACallEmitsOnce(t *testing.T) {
 func TestFinishOfAnUnknownCallEmitsNothing(t *testing.T) {
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemEnd, commandItem("call-9", "completed", "make", 0)),
+		toolItemNotice(methodItemCompleted, commandItem("call-9", "completed", "make", 0)),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{eventResult}) {
@@ -213,10 +213,10 @@ func TestFinishOfAnUnknownCallEmitsNothing(t *testing.T) {
 func TestStartOfAFinishedCallInTheSameTurnEmitsABareToolEvent(t *testing.T) {
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem("call-11", "inProgress", "make", nil)),
-		toolItemNotice(methodItemEnd, commandItem("call-11", "completed", "make", 0)),
-		toolItemNotice(methodItemStart, commandItem("call-11", "inProgress", "make", nil)),
-		toolItemNotice(methodItemEnd, commandItem("call-11", "completed", "make", 0)),
+		toolItemNotice(methodItemStarted, commandItem("call-11", "inProgress", "make", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-11", "completed", "make", 0)),
+		toolItemNotice(methodItemStarted, commandItem("call-11", "inProgress", "make", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-11", "completed", "make", 0)),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindToolDone, contracts.BackendKindTool, eventResult}) {
@@ -251,7 +251,7 @@ func finishedIDs(tb testing.TB, events []contracts.BackendEvent) []string {
 func TestOpenCallsDoNotSurviveTheTurn(t *testing.T) {
 	first := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem("call-10", "inProgress", "sleep 1", nil)),
+		toolItemNotice(methodItemStarted, commandItem("call-10", "inProgress", "sleep 1", nil)),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(first); !equalStrings(got, []string{contracts.BackendKindTool, eventResult}) {
@@ -259,8 +259,8 @@ func TestOpenCallsDoNotSurviveTheTurn(t *testing.T) {
 	}
 	second := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
-		toolItemNotice(methodItemStart, commandItem("call-10", "inProgress", "sleep 1", nil)),
-		toolItemNotice(methodItemEnd, commandItem("call-10", "completed", "sleep 1", 0)),
+		toolItemNotice(methodItemStarted, commandItem("call-10", "inProgress", "sleep 1", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-10", "completed", "sleep 1", 0)),
 		toolTurnCompleted(),
 	)
 	if call := mustToolCall(t, second[0]); call.ID != "call-10" || call.State != contracts.ToolCallStarted {
@@ -274,10 +274,10 @@ func TestOpenCallsDoNotSurviveTheTurn(t *testing.T) {
 func TestCompactionRepeatsFollowTheSameRule(t *testing.T) {
 	compaction := map[string]any{fieldID: "c2", fieldType: itemContextCompaction}
 	events := runToolTurn(t, turnScope{threadID: toolTestThread, compaction: true},
-		toolItemNotice(methodItemStart, compaction),
-		toolItemNotice(methodItemStart, compaction),
-		toolItemNotice(methodItemEnd, compaction),
-		toolItemNotice(methodItemEnd, compaction),
+		toolItemNotice(methodItemStarted, compaction),
+		toolItemNotice(methodItemStarted, compaction),
+		toolItemNotice(methodItemCompleted, compaction),
+		toolItemNotice(methodItemCompleted, compaction),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindTool, contracts.BackendKindToolDone}) {
@@ -291,8 +291,8 @@ func TestCompactionRepeatsFollowTheSameRule(t *testing.T) {
 func TestCompactionStartAndItemCompletionCloseItsCall(t *testing.T) {
 	compaction := map[string]any{fieldID: "c1", fieldType: itemContextCompaction}
 	events := runToolTurn(t, turnScope{threadID: toolTestThread, compaction: true},
-		toolItemNotice(methodItemStart, compaction),
-		toolItemNotice(methodItemEnd, compaction),
+		toolItemNotice(methodItemStarted, compaction),
+		toolItemNotice(methodItemCompleted, compaction),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindToolDone}) {
@@ -309,10 +309,10 @@ func TestEveryEmittedToolEventValidates(t *testing.T) {
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
 		delta,
-		toolItemNotice(methodItemStart, commandItem("call-1", "inProgress", "go test ./...", nil)),
-		toolItemNotice(methodItemEnd, commandItem("call-1", "completed", "go test ./...", 0)),
-		toolItemNotice(methodItemStart, commandItem("call-2", "inProgress", "go vet ./...", nil)),
-		toolItemNotice(methodItemEnd, commandItem("call-2", "failed", "go vet ./...", 2)),
+		toolItemNotice(methodItemStarted, commandItem("call-1", "inProgress", "go test ./...", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-1", "completed", "go test ./...", 0)),
+		toolItemNotice(methodItemStarted, commandItem("call-2", "inProgress", "go vet ./...", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-2", "failed", "go vet ./...", 2)),
 		toolTurnCompleted(),
 	)
 	if got := kindsOf(events); !equalStrings(got, []string{eventText, contracts.BackendKindTool, contracts.BackendKindToolDone, contracts.BackendKindTool, contracts.BackendKindToolDone, eventResult}) {
@@ -345,11 +345,11 @@ func runToolTurn(tb testing.TB, scope turnScope, messages ...map[string]any) []c
 }
 
 func toolTurnStarted() map[string]any {
-	return notification(methodTurnStart, map[string]any{fieldThreadID: toolTestThread, fieldTurn: map[string]any{fieldID: toolTestTurn}})
+	return notification(methodTurnStarted, map[string]any{fieldThreadID: toolTestThread, fieldTurn: map[string]any{fieldID: toolTestTurn}})
 }
 
 func toolTurnCompleted() map[string]any {
-	return notification(methodTurnEnd, map[string]any{fieldThreadID: toolTestThread, fieldTurn: map[string]any{fieldID: toolTestTurn, fieldStatus: "completed"}})
+	return notification(methodTurnCompleted, map[string]any{fieldThreadID: toolTestThread, fieldTurn: map[string]any{fieldID: toolTestTurn, fieldStatus: "completed"}})
 }
 
 func toolItemNotice(method string, item map[string]any) map[string]any {

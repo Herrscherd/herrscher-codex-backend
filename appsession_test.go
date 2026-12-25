@@ -2,6 +2,7 @@ package codex
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,17 +18,73 @@ import (
 )
 
 func TestRequestShapes(t *testing.T) {
-	for _, msg := range []map[string]any{
-		initializeRequest(1),
-		threadStartRequest(2, "gpt-5.4", "/tmp", ""),
-		turnStartRequest(3, "thread-1", "hello", "gpt-5.4", "high"),
-	} {
-		if _, err := json.Marshal(msg); err != nil {
-			t.Fatal(err)
-		}
+	cases := []struct {
+		name    string
+		message any
+		want    string
+	}{
+		{
+			name:    "initialize",
+			message: initializeRequest(1),
+			want:    `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"herrscher_codex_backend","title":"Herrscher Codex Backend","version":"0.1.0"}}}`,
+		},
+		{
+			name:    "a new thread",
+			message: threadStartRequest(2, "gpt-5.4", "/work", ""),
+			want:    `{"id":2,"method":"thread/start","params":{"model":"gpt-5.4","cwd":"/work"}}`,
+		},
+		{
+			name:    "a new thread on codex defaults",
+			message: threadStartRequest(2, "", "", ""),
+			want:    `{"id":2,"method":"thread/start","params":{}}`,
+		},
+		{
+			name:    "a resumed thread",
+			message: threadStartRequest(2, "gpt-5.4", "/work", "thread-1"),
+			want:    `{"id":2,"method":"thread/resume","params":{"threadId":"thread-1"}}`,
+		},
+		{
+			name:    "a turn",
+			message: turnStartRequest(3, "thread-1", "hello", "gpt-5.4", "high"),
+			want:    `{"id":3,"method":"turn/start","params":{"threadId":"thread-1","input":[{"type":"text","text":"hello"}],"model":"gpt-5.4","effort":"high"}}`,
+		},
+		{
+			name:    "a turn on codex defaults",
+			message: turnStartRequest(3, "thread-1", "hello", "", ""),
+			want:    `{"id":3,"method":"turn/start","params":{"threadId":"thread-1","input":[{"type":"text","text":"hello"}]}}`,
+		},
+		{
+			name:    "a compaction",
+			message: compactStartRequest(4, "thread-1"),
+			want:    `{"id":4,"method":"thread/compact/start","params":{"threadId":"thread-1"}}`,
+		},
 	}
-	if _, ok := initializeRequest(1)["method"]; !ok {
-		t.Fatal("initialize request missing method")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := json.Marshal(tc.message)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tc.want {
+				t.Fatalf("request = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestASessionOpensInTheOrderCodexExpects(t *testing.T) {
+	var written bytes.Buffer
+	replies := strings.NewReader(`{"id":1,"result":{}}` + "\n" + `{"id":2,"result":{"thread":{"id":"thread-1"}}}` + "\n")
+	session := newAppSession(nopWriteCloser{&written}, replies)
+	if err := session.initialize(""); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"herrscher_codex_backend","title":"Herrscher Codex Backend","version":"0.1.0"}}}
+{"method":"initialized","params":{}}
+{"id":2,"method":"thread/start","params":{}}
+`
+	if written.String() != want || session.threadID != "thread-1" {
+		t.Fatalf("thread = %q, written = %s, want thread-1 and %s", session.threadID, written.String(), want)
 	}
 }
 

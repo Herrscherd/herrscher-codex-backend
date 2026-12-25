@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	rateLimitsMethod      = "account/rateLimits/read"
 	accountLimitID        = "codex"
 	selfServeBusinessType = "self_serve_business_"
 	fiveHourSpan          = 5 * time.Hour
@@ -24,6 +23,10 @@ const (
 	shortestMonthSpan     = 28 * 24 * time.Hour
 	longestMonthSpan      = 31 * 24 * time.Hour
 )
+
+type rateLimitsParams struct {
+	ExcludeResetCreditDetails bool `json:"excludeResetCreditDetails"`
+}
 
 type rateLimitsResponse struct {
 	RateLimits rateLimitSnapshot            `json:"rateLimits"`
@@ -51,12 +54,12 @@ func readLimits(ctx context.Context, access contracts.ProbeAccess) (contracts.Li
 func (t probeTarget) limits(ctx context.Context) (contracts.LimitReport, error) {
 	var response rateLimitsResponse
 	err := callAppServer(ctx, t.argv, t.env, func(session *rpcSession) error {
-		raw, err := session.request(appServerCallID, rateLimitsMethod, map[string]any{"excludeResetCreditDetails": true})
+		raw, err := session.request(appServerCallID, methodRateLimitsRead, rateLimitsParams{ExcludeResetCreditDetails: true})
 		if err != nil {
 			return err
 		}
 		if err := json.Unmarshal(raw, &response); err != nil {
-			return fmt.Errorf("%w: decode %s: %w", contracts.ErrLimitsUnavailable, rateLimitsMethod, err)
+			return fmt.Errorf("%w: decode %s: %w", contracts.ErrLimitsUnavailable, methodRateLimitsRead, err)
 		}
 		return nil
 	})

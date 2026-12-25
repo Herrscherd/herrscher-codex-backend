@@ -3,7 +3,6 @@ package codex
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -28,15 +27,15 @@ type turnCollector struct {
 	onEvent        func(contracts.BackendEvent)
 	warner         *approver
 	turnID         string
-	parked         []map[string]any
-	parkedRequests []map[string]any
+	parked         []turnState
+	parkedRequests []serverMessage
 	result         turnResult
 	deltas         strings.Builder
 	observed       bool
 	calls          callTracker
 }
 
-func readTurn(ctx context.Context, reader *bufio.Reader, scope turnScope, onEvent func(contracts.BackendEvent), approvals *approver, respondHoldingSendLock func(map[string]any) error) (turnResult, error) {
+func readTurn(ctx context.Context, reader *bufio.Reader, scope turnScope, onEvent func(contracts.BackendEvent), approvals *approver, respondHoldingSendLock func(approvalReply) error) (turnResult, error) {
 	approvals = approvalsForTurn(ctx, approvals)
 	collector := &turnCollector{scope: scope, onEvent: onEvent, warner: warnerFor(approvals)}
 	result, err := collector.read(ctx, reader, approvals, respondHoldingSendLock)
@@ -46,7 +45,7 @@ func readTurn(ctx context.Context, reader *bufio.Reader, scope turnScope, onEven
 	return result, err
 }
 
-func (c *turnCollector) read(ctx context.Context, reader *bufio.Reader, approvals *approver, respondHoldingSendLock func(map[string]any) error) (turnResult, error) {
+func (c *turnCollector) read(ctx context.Context, reader *bufio.Reader, approvals *approver, respondHoldingSendLock func(approvalReply) error) (turnResult, error) {
 	for {
 		line, err := reader.ReadBytes('\n')
 		if len(line) > 0 {
@@ -61,15 +60,15 @@ func (c *turnCollector) read(ctx context.Context, reader *bufio.Reader, approval
 	}
 }
 
-func (c *turnCollector) consumeLine(ctx context.Context, line []byte, approvals *approver, respondHoldingSendLock func(map[string]any) error) (turnResult, bool, error) {
-	var msg map[string]any
-	if err := json.Unmarshal(line, &msg); err != nil {
+func (c *turnCollector) consumeLine(ctx context.Context, line []byte, approvals *approver, respondHoldingSendLock func(approvalReply) error) (turnResult, bool, error) {
+	msg, err := parseServerMessage(line)
+	if err != nil {
 		slog.Debug("skipping a line from codex that is not a JSON object", "error", err)
 		return turnResult{}, false, nil
 	}
 	c.observed = true
-	if rpcErr, ok := msg[fieldError].(map[string]any); ok {
-		return c.reject(rpcErr), true, nil
+	if msg.rejection != nil {
+		return c.reject(msg.rejection.Message), true, nil
 	}
 	if err := c.adoptTurnResponse(msg); err != nil {
 		return turnResult{}, true, err
@@ -80,7 +79,7 @@ func (c *turnCollector) consumeLine(ctx context.Context, line []byte, approvals 
 	if c.result.completed {
 		return c.outcome(), true, nil
 	}
-	if isServerRequest(msg) {
+	if msg.isRequest() {
 		return turnResult{}, false, c.answerRequest(ctx, msg, approvals, respondHoldingSendLock)
 	}
 	if err := c.handleNotification(msg); err != nil {
@@ -95,40 +94,38 @@ func (c *turnCollector) consumeLine(ctx context.Context, line []byte, approvals 
 	return turnResult{}, false, nil
 }
 
-func (c *turnCollector) answerRequest(ctx context.Context, msg map[string]any, approvals *approver, respondHoldingSendLock func(map[string]any) error) error {
-	params := mapField(msg, fieldParams)
-	method := stringField(msg, fieldMethod)
+func (c *turnCollector) answerRequest(ctx context.Context, msg serverMessage, approvals *approver, respondHoldingSendLock func(approvalReply) error) error {
 	if c.scope.threadID != "" {
-		if threadID := stringField(params, fieldThreadID); threadID != c.scope.threadID {
-			slog.Error("approval declined: the request names another thread", "method", method, "expected", c.scope.threadID, "got", threadID)
-			return respondHoldingSendLock(approvalResponse(msg[fieldID], false))
+		if threadID := msg.params.threadID; threadID != c.scope.threadID {
+			slog.Error("approval declined: the request names another thread", "method", msg.method, "expected", c.scope.threadID, "got", threadID)
+			return respondHoldingSendLock(approvalResponse(msg.id, false))
 		}
 	}
-	turn := turnIDOf(params)
-	if turn == "" && looksLikeApprovalRequest(method) {
-		c.warner.warnDeclined(causeNoTurnID, method)
-		return respondHoldingSendLock(approvalResponse(msg[fieldID], false))
+	turn := msg.params.turnID
+	if turn == "" && looksLikeApprovalRequest(msg.method) {
+		c.warner.warnDeclined(causeNoTurnID, msg.method)
+		return respondHoldingSendLock(approvalResponse(msg.id, false))
 	}
 	if turn != "" && c.turnID == "" {
-		return c.parkRequest(msg, method, respondHoldingSendLock)
+		return c.parkRequest(msg, respondHoldingSendLock)
 	}
 	if turn != "" && turn != c.turnID {
-		slog.Error("approval declined: the request names another turn", "method", method, "expected", c.turnID, "got", turn)
-		return respondHoldingSendLock(approvalResponse(msg[fieldID], false))
+		slog.Error("approval declined: the request names another turn", "method", msg.method, "expected", c.turnID, "got", turn)
+		return respondHoldingSendLock(approvalResponse(msg.id, false))
 	}
-	return answerApproval(ctx, msg, msg[fieldID], approvals, respondHoldingSendLock)
+	return answerApproval(ctx, msg, approvals, respondHoldingSendLock)
 }
 
-func (c *turnCollector) parkRequest(msg map[string]any, method string, respondHoldingSendLock func(map[string]any) error) error {
+func (c *turnCollector) parkRequest(msg serverMessage, respondHoldingSendLock func(approvalReply) error) error {
 	if len(c.parkedRequests) == maxParkedRequests {
-		slog.Error("approval declined: too many requests arrived before the turn id was known", "method", method, "limit", maxParkedRequests)
-		return respondHoldingSendLock(approvalResponse(msg[fieldID], false))
+		slog.Error("approval declined: too many requests arrived before the turn id was known", "method", msg.method, "limit", maxParkedRequests)
+		return respondHoldingSendLock(approvalResponse(msg.id, false))
 	}
 	c.parkedRequests = append(c.parkedRequests, msg)
 	return nil
 }
 
-func (c *turnCollector) serveParkedRequests(ctx context.Context, approvals *approver, respondHoldingSendLock func(map[string]any) error) error {
+func (c *turnCollector) serveParkedRequests(ctx context.Context, approvals *approver, respondHoldingSendLock func(approvalReply) error) error {
 	if c.turnID == "" {
 		return nil
 	}
@@ -142,44 +139,40 @@ func (c *turnCollector) serveParkedRequests(ctx context.Context, approvals *appr
 	return nil
 }
 
-func (c *turnCollector) declineParkedRequests(respondHoldingSendLock func(map[string]any) error) error {
+func (c *turnCollector) declineParkedRequests(respondHoldingSendLock func(approvalReply) error) error {
 	var errs []error
-	for _, msg := range c.parkedRequests {
-		slog.Error("approval declined: the turn ended with the request unanswered", "method", stringField(msg, fieldMethod))
-		errs = append(errs, respondHoldingSendLock(approvalResponse(msg[fieldID], false)))
+	for index := range c.parkedRequests {
+		parked := &c.parkedRequests[index]
+		slog.Error("approval declined: the turn ended with the request unanswered", "method", parked.method)
+		errs = append(errs, respondHoldingSendLock(approvalResponse(parked.id, false)))
 	}
 	c.parkedRequests = nil
 	return errors.Join(errs...)
 }
 
-func isServerRequest(msg map[string]any) bool {
-	_, hasID := msg[fieldID]
-	return hasID && msg[fieldMethod] != nil
+func (c *turnCollector) adoptTurnResponse(msg serverMessage) error {
+	if c.scope.requestID == 0 || msg.isMethodSet {
+		return nil
+	}
+	if !msg.id.matches(c.scope.requestID) {
+		return nil
+	}
+	return c.learnTurnID(msg.resultTurnID)
 }
 
-func (c *turnCollector) adoptTurnResponse(msg map[string]any) error {
-	if c.scope.requestID == 0 || msg[fieldMethod] != nil {
+func (c *turnCollector) handleNotification(msg serverMessage) error {
+	params := msg.params
+	if c.scope.threadID != "" && params.threadID != c.scope.threadID {
 		return nil
 	}
-	if id, ok := msg[fieldID].(float64); !ok || int(id) != c.scope.requestID {
-		return nil
-	}
-	return c.learnTurnID(stringField(mapField(mapField(msg, fieldResult), fieldTurn), fieldID))
-}
-
-func (c *turnCollector) handleNotification(msg map[string]any) error {
-	params := mapField(msg, fieldParams)
-	if c.scope.threadID != "" && stringField(params, fieldThreadID) != c.scope.threadID {
-		return nil
-	}
-	switch stringField(msg, fieldMethod) {
-	case methodTurnStart:
-		return c.learnTurnID(stringField(mapField(params, fieldTurn), fieldID))
-	case methodTurnEnd:
-		return c.observeCompletion(mapField(params, fieldTurn))
-	case methodItemStart:
-		if c.scope.compaction && isContextCompactionItem(mapField(params, fieldItem)) {
-			if err := c.learnTurnID(turnIDOf(params)); err != nil {
+	switch msg.method {
+	case methodTurnStarted:
+		return c.learnTurnID(params.turn.id)
+	case methodTurnCompleted:
+		return c.observeCompletion(params.turn)
+	case methodItemStarted:
+		if c.scope.compaction && params.item.kind == itemCompaction {
+			if err := c.learnTurnID(params.turnID); err != nil {
 				return err
 			}
 		}
@@ -205,19 +198,19 @@ func (c *turnCollector) learnTurnID(turnID string) error {
 	return nil
 }
 
-func (c *turnCollector) observeCompletion(turn map[string]any) error {
+func (c *turnCollector) observeCompletion(turn turnState) error {
 	if c.turnID == "" {
 		return c.park(turn)
 	}
-	if stringField(turn, fieldID) == c.turnID {
+	if turn.id == c.turnID {
 		c.complete(turn)
 	}
 	return nil
 }
 
-func (c *turnCollector) park(turn map[string]any) error {
+func (c *turnCollector) park(turn turnState) error {
 	if len(c.parked) == maxParkedCompletions {
-		return fmt.Errorf("%w (queue of %d): turn %q ended before its id was known", errParkedFull, maxParkedCompletions, stringField(turn, fieldID))
+		return fmt.Errorf("%w (queue of %d): turn %q ended before its id was known", errParkedFull, maxParkedCompletions, turn.id)
 	}
 	c.parked = append(c.parked, turn)
 	return nil
@@ -227,28 +220,21 @@ func (c *turnCollector) releaseParked() {
 	parked := c.parked
 	c.parked = nil
 	for _, turn := range parked {
-		if stringField(turn, fieldID) == c.turnID {
+		if turn.id == c.turnID {
 			c.complete(turn)
 			return
 		}
 	}
 }
 
-func (c *turnCollector) belongs(params map[string]any) bool {
-	return c.turnID == "" || turnIDOf(params) == c.turnID
+func (c *turnCollector) belongs(params messageParams) bool {
+	return c.turnID == "" || params.turnID == c.turnID
 }
 
-func turnIDOf(params map[string]any) string {
-	if id := stringField(params, fieldTurnID); id != "" {
-		return id
-	}
-	return stringField(mapField(params, fieldTurn), fieldID)
-}
-
-func (c *turnCollector) reject(rpcErr map[string]any) turnResult {
+func (c *turnCollector) reject(message string) turnResult {
 	c.result.IsError = true
 	c.result.rejected = true
-	c.result.ErrMsg = stringField(rpcErr, fieldMessage)
+	c.result.ErrMsg = message
 	if c.result.ErrMsg == "" {
 		c.result.ErrMsg = "Codex rejected the turn"
 	}
@@ -270,17 +256,17 @@ func (c *turnCollector) readFailure(err error) (turnResult, error) {
 	return c.result, fmt.Errorf("codex read turn: %w", err)
 }
 
-func (c *turnCollector) handleAppEvent(msg map[string]any) {
-	params := mapField(msg, fieldParams)
-	switch stringField(msg, fieldMethod) {
+func (c *turnCollector) handleAppEvent(msg serverMessage) {
+	params := msg.params
+	switch msg.method {
 	case methodAgentText:
 		if !c.scope.compaction {
-			c.appendDelta(stringField(params, fieldDelta))
+			c.appendDelta(params.delta)
 		}
-	case methodItemStart:
-		c.observeStarted(mapField(params, fieldItem))
-	case methodItemEnd:
-		c.observeCompleted(mapField(params, fieldItem))
+	case methodItemStarted:
+		c.observeStarted(params.item)
+	case methodItemCompleted:
+		c.observeCompleted(params.item)
 	case methodError:
 		c.observeError(params)
 	}
@@ -294,60 +280,56 @@ func (c *turnCollector) appendDelta(delta string) {
 	c.emit(contracts.BackendEvent{Kind: eventText, Detail: delta})
 }
 
-func (c *turnCollector) observeStarted(item map[string]any) {
+func (c *turnCollector) observeStarted(item threadItem) {
 	if c.scope.compaction {
-		if isContextCompactionItem(item) {
+		if item.kind == itemCompaction {
 			c.emitToolStart(item, compactionTool, "")
 		}
 		return
 	}
-	if isCommandItem(item) {
+	if item.kind == itemCommand {
 		c.startCommand(item)
 		return
 	}
 	c.observeItem(item)
 }
 
-func (c *turnCollector) observeCompleted(item map[string]any) {
+func (c *turnCollector) observeCompleted(item threadItem) {
 	if c.scope.compaction {
-		if isContextCompactionItem(item) {
+		if item.kind == itemCompaction {
 			c.emitToolDone(item, compactionTool, contracts.ToolCallSucceeded, "")
 		}
 		return
 	}
-	if isCommandItem(item) {
+	if item.kind == itemCommand {
 		c.finishCommand(item)
 		return
 	}
 	c.observeItem(item)
 }
 
-func (c *turnCollector) observeItem(item map[string]any) {
-	itemType := stringField(item, fieldType)
-	if itemType != "agentMessage" && itemType != "agent_message" {
-		return
-	}
-	if v, ok := item[fieldText].(string); ok && v != "" {
-		c.result.Text = v
+func (c *turnCollector) observeItem(item threadItem) {
+	if item.kind == itemAgentMessage && item.text != "" {
+		c.result.Text = item.text
 	}
 }
 
-func (c *turnCollector) observeError(params map[string]any) {
-	if retry, ok := params[fieldWillRetry].(bool); ok && retry {
+func (c *turnCollector) observeError(params messageParams) {
+	if params.willRetry {
 		return
 	}
 	c.result.IsError = true
-	if message := stringField(mapField(params, fieldError), fieldMessage); message != "" {
-		c.result.ErrMsg = message
+	if params.errorMessage != "" {
+		c.result.ErrMsg = params.errorMessage
 	}
 }
 
-func (c *turnCollector) complete(turn map[string]any) {
-	if stringField(turn, fieldStatus) == statusFailed {
+func (c *turnCollector) complete(turn turnState) {
+	if turn.status == statusFailed {
 		c.result.IsError = true
 	}
 	if c.result.ErrMsg == "" {
-		c.result.ErrMsg = stringField(mapField(turn, fieldError), fieldMessage)
+		c.result.ErrMsg = turn.errorMessage
 	}
 	c.result.completed = true
 	c.emitResult()

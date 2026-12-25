@@ -100,7 +100,7 @@ func TestManifestDeclaresTheCompactor(t *testing.T) {
 }
 
 func compactionStarted(turnID string) map[string]any {
-	return notification(methodItemStart, map[string]any{fieldThreadID: "thread-1", fieldTurnID: turnID, fieldItem: map[string]any{"id": "c1", fieldType: itemContextCompaction}})
+	return notification(methodItemStarted, map[string]any{fieldThreadID: "thread-1", fieldTurnID: turnID, fieldItem: map[string]any{"id": "c1", fieldType: itemContextCompaction}})
 }
 
 func TestCompactIgnoresTheCompletionOfAnotherTurnOfItsThread(t *testing.T) {

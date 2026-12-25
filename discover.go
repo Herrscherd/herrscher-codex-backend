@@ -24,14 +24,13 @@ const (
 	appServerInitializeID = 0
 	appServerCallID       = 1
 	appServerAccountID    = 2
-	accountReadMethod     = "account/read"
 	discoverFrameMax      = 4 << 20
 	discoverWaitDelay     = 2 * time.Second
 )
 
 var (
 	errCodexRPC       = errors.New("codex app-server refused the request")
-	errModelListPages = errors.New("model/list paginates past the page limit")
+	errModelListPages = errors.New(methodModelList + " paginates past the page limit")
 	errFrameTooLarge  = errors.New("app-server frame exceeds the size limit")
 )
 
@@ -54,6 +53,16 @@ type accountState struct {
 
 func (s accountState) isSignedOut() bool {
 	return s.Account == nil && s.RequiresOpenAIAuth
+}
+
+type accountReadParams struct {
+	RefreshToken bool `json:"refreshToken"`
+}
+
+type modelListParams struct {
+	IncludeHidden bool   `json:"includeHidden"`
+	Limit         int    `json:"limit"`
+	Cursor        string `json:"cursor,omitempty"`
 }
 
 type modelListPage struct {
@@ -109,13 +118,13 @@ func listAppServerModels(ctx context.Context, command string, env []string) ([]c
 }
 
 func readAccount(session *rpcSession) (accountState, error) {
-	raw, err := session.request(appServerAccountID, accountReadMethod, map[string]any{"refreshToken": false})
+	raw, err := session.request(appServerAccountID, methodAccountRead, accountReadParams{})
 	if err != nil {
 		return accountState{}, err
 	}
 	var state accountState
 	if err := json.Unmarshal(raw, &state); err != nil {
-		return accountState{}, fmt.Errorf("decode %s: %w", accountReadMethod, err)
+		return accountState{}, fmt.Errorf("decode %s: %w", methodAccountRead, err)
 	}
 	return state, nil
 }
@@ -180,13 +189,13 @@ func exitCode(err error) int {
 
 func runSession(in io.Writer, out *bufio.Reader, call func(*rpcSession) error) error {
 	session := &rpcSession{in: in, out: out}
-	if _, err := session.request(appServerInitializeID, "initialize", map[string]any{
-		"clientInfo":   map[string]string{"name": "herrscher", "version": "discovery"},
-		"capabilities": make(map[string]any),
+	if _, err := session.request(appServerInitializeID, methodInitialize, initializeParams{
+		ClientInfo:   clientInfo{Name: "herrscher", Version: "discovery"},
+		Capabilities: &noParams{},
 	}); err != nil {
 		return err
 	}
-	if err := session.notify("initialized"); err != nil {
+	if err := session.notify(methodInitialized); err != nil {
 		return err
 	}
 	return call(session)
@@ -196,17 +205,14 @@ func listAllModels(session *rpcSession) ([]codexModel, error) {
 	var models []codexModel
 	cursor := ""
 	for range discoverMaxPages {
-		params := map[string]any{"includeHidden": true, "limit": discoverPageLimit}
-		if cursor != "" {
-			params["cursor"] = cursor
-		}
-		raw, err := session.request(appServerCallID, "model/list", params)
+		params := modelListParams{IncludeHidden: true, Limit: discoverPageLimit, Cursor: cursor}
+		raw, err := session.request(appServerCallID, methodModelList, params)
 		if err != nil {
 			return nil, err
 		}
 		var result modelListPage
 		if err := json.Unmarshal(raw, &result); err != nil {
-			return nil, fmt.Errorf("decode model/list: %w", err)
+			return nil, fmt.Errorf("decode %s: %w", methodModelList, err)
 		}
 		models = append(models, result.Data...)
 		if result.NextCursor == nil || *result.NextCursor == "" {
@@ -254,11 +260,11 @@ type rpcSession struct {
 }
 
 func (s *rpcSession) notify(method string) error {
-	return s.write(map[string]any{"method": method})
+	return s.write(rpcNotice{Method: method})
 }
 
 func (s *rpcSession) request(requestID int, method string, params any) (json.RawMessage, error) {
-	if err := s.write(map[string]any{"id": requestID, "method": method, "params": params}); err != nil {
+	if err := s.write(rpcRequest{ID: requestID, Method: method, Params: params}); err != nil {
 		return nil, err
 	}
 	for {
@@ -276,7 +282,7 @@ func (s *rpcSession) request(requestID int, method string, params any) (json.Raw
 	}
 }
 
-func (s *rpcSession) write(frame map[string]any) error {
+func (s *rpcSession) write(frame any) error {
 	line, err := json.Marshal(frame)
 	if err != nil {
 		return fmt.Errorf("encode rpc frame: %w", err)
