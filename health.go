@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Herrscherd/herrscher-backend-kit/child"
+	"github.com/Herrscherd/herrscher-backend-kit/health"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
@@ -82,7 +83,7 @@ func (t probeTarget) loginStatus(ctx context.Context) contracts.ProbeReport {
 	err := t.command(ctx, "login", "status").Run()
 	latency := time.Since(started)
 	if err == nil {
-		return contracts.ProbeReport{State: contracts.HealthOK, Latency: latency, Detail: contracts.Notice{Code: contracts.CodeHealthConnected}}
+		return withLatency(health.Connected(), latency)
 	}
 	if exitedOnItsOwn(ctx, err) {
 		return contracts.ProbeReport{
@@ -106,17 +107,13 @@ func loginRemedy(account contracts.ProfileName) contracts.Notice {
 func notRun(ctx context.Context, err error) contracts.ProbeReport {
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return unreachable(contracts.HealthDown, reasonTimeout)
+		return health.Unreachable(contracts.HealthDown, reasonTimeout)
 	case ctx.Err() != nil:
-		return unreachable(contracts.HealthDown, reasonCanceled)
+		return health.Unreachable(contracts.HealthDown, reasonCanceled)
 	case errors.Is(err, exec.ErrNotFound), errors.Is(err, fs.ErrNotExist):
-		return unreachable(contracts.HealthOff, reasonNotFound)
+		return health.Unreachable(contracts.HealthOff, reasonNotFound)
 	}
-	return unreachable(contracts.HealthDown, reasonNoStart)
-}
-
-func unreachable(state contracts.HealthState, reason string) contracts.ProbeReport {
-	return contracts.ProbeReport{State: state, Detail: contracts.Notice{Code: contracts.CodeHealthUnreachable, Args: []contracts.Arg{contracts.Text("Reason", reason)}}}
+	return health.Unreachable(contracts.HealthDown, reasonNoStart)
 }
 
 type probeTurn int
@@ -142,7 +139,7 @@ func (t probeTarget) minimalTurn(ctx context.Context) contracts.ProbeReport {
 	latency := time.Since(started)
 	switch probeTurnOf(string(output.buf)) {
 	case probeTurnCompleted:
-		return contracts.ProbeReport{State: contracts.HealthOK, Latency: latency, Detail: contracts.Notice{Code: contracts.CodeHealthConnected}}
+		return withLatency(health.Connected(), latency)
 	case probeTurnFailed:
 		return t.failedTurn(ctx, latency)
 	case probeTurnMissing:
@@ -155,7 +152,7 @@ func missingTurn(ctx context.Context, runErr error, latency time.Duration) contr
 	if runErr != nil && !exitedOnItsOwn(ctx, runErr) {
 		return notRun(ctx, runErr)
 	}
-	return withLatency(unreachable(contracts.HealthDown, reasonNoTurn), latency)
+	return withLatency(health.Unreachable(contracts.HealthDown, reasonNoTurn), latency)
 }
 
 func exitedOnItsOwn(ctx context.Context, err error) bool {
@@ -191,7 +188,7 @@ func (t probeTarget) failedTurn(ctx context.Context, latency time.Duration) cont
 	if err == nil && slices.ContainsFunc(report.Limits, func(limit contracts.Limit) bool { return limit.UsedPercent >= fullyUsedPercent }) {
 		return contracts.ProbeReport{State: contracts.HealthDegraded, Latency: latency, Detail: contracts.Notice{Code: contracts.CodeHealthRateLimited}}
 	}
-	return withLatency(unreachable(contracts.HealthDown, reasonTurnFailed), latency)
+	return withLatency(health.Unreachable(contracts.HealthDown, reasonTurnFailed), latency)
 }
 
 type tailBuffer struct {

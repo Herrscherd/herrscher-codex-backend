@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Herrscherd/herrscher-backend-kit/assets"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 	"github.com/Herrscherd/herrscher-contracts/i18n/i18ntest"
 )
@@ -40,7 +41,7 @@ func TestTheRegisteredSetupIsValid(t *testing.T) {
 	if !found {
 		t.Fatal("the plugin registers no setup")
 	}
-	i18ntest.Check(t, setupCatalog{})
+	i18ntest.Check(t, assets.Folder{Files: setupFiles, Name: "setup"})
 }
 
 func TestSetupLoginReadsTheAccountOfTheCLI(t *testing.T) {
