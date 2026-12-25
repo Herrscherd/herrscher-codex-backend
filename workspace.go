@@ -4,72 +4,45 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Herrscherd/herrscher-backend-kit/workspace"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
 const (
 	workspaceConfigRelative = codexDirName + "/config.toml"
-	workspaceAgentsRelative = "AGENTS.md"
 	urlTransport            = "http"
-	userNotesHeading        = "\n\n# User\n\n"
-	workspaceFileMode       = 0o600
-	workspaceDirMode        = 0o700
-	workspaceStagingSuffix  = ".staging"
 )
 
-var (
-	// ErrWorkspaceDirEmpty reports a workspace prepared with no directory to write into.
-	ErrWorkspaceDirEmpty = errors.New("workspace directory is empty")
-	// ErrWorkspaceServer reports an MCP server that declares neither a command nor a URL.
-	ErrWorkspaceServer = errors.New("mcp server declares no command")
-	// ErrWorkspacePath reports a workspace file that is not a regular file, such as a link or a folder.
-	ErrWorkspacePath = errors.New("workspace file is not a regular file")
-)
+// ErrWorkspaceServer reports an MCP server that declares neither a command nor a URL.
+var ErrWorkspaceServer = errors.New("mcp server declares no command")
 
 type workspacePreparer struct{}
 
-func (workspacePreparer) PrepareWorkspace(_ context.Context, workspace contracts.Workspace) error {
-	if workspace.Dir == "" {
-		return ErrWorkspaceDirEmpty
-	}
-	if err := os.MkdirAll(workspace.Dir, workspaceDirMode); err != nil {
-		return err
-	}
-	root, err := os.OpenRoot(workspace.Dir)
+func (workspacePreparer) PrepareWorkspace(_ context.Context, session contracts.Workspace) error {
+	return workspace.Prepare(session.Dir, func(root *os.Root) error {
+		if err := writeConfig(root, session); err != nil {
+			return fmt.Errorf("codex config: %w", err)
+		}
+		if err := workspace.WriteAgents(root, session.Instructions.Persona, session.Instructions.User); err != nil {
+			return fmt.Errorf("agents: %w", err)
+		}
+		return nil
+	})
+}
+
+func writeConfig(root *os.Root, session contracts.Workspace) error {
+	content, err := renderMCPServers(session.Servers, session.RequireServers)
 	if err != nil {
 		return err
 	}
-	if err := writeWorkspaceFiles(root, workspace); err != nil {
-		return errors.Join(err, root.Close())
-	}
-	return root.Close()
-}
-
-func writeWorkspaceFiles(root *os.Root, workspace contracts.Workspace) error {
-	if err := writeConfig(root, workspace); err != nil {
-		return fmt.Errorf("codex config: %w", err)
-	}
-	if err := writeAgents(root, workspace.Instructions); err != nil {
-		return fmt.Errorf("agents: %w", err)
-	}
-	return nil
-}
-
-func writeConfig(root *os.Root, workspace contracts.Workspace) error {
-	content, err := renderMCPServers(workspace.Servers, workspace.RequireServers)
-	if err != nil {
-		return err
-	}
-	return writeWorkspaceFile(root, workspaceConfigRelative, []byte(content))
+	return workspace.WriteFile(root, workspaceConfigRelative, []byte(content))
 }
 
 func renderMCPServers(servers []contracts.MCPServer, required bool) (string, error) {
@@ -168,57 +141,4 @@ func tomlEscape(character rune) string {
 		return fmt.Sprintf(`\u%04X`, character)
 	}
 	return string(character)
-}
-
-func writeAgents(root *os.Root, instructions contracts.Instructions) error {
-	if instructions.Persona == "" && instructions.User == nil {
-		return nil
-	}
-	content := instructions.Persona
-	if instructions.User != nil {
-		content += userNotesHeading + *instructions.User
-	}
-	return writeWorkspaceFile(root, workspaceAgentsRelative, []byte(content))
-}
-
-func writeWorkspaceFile(root *os.Root, relative string, content []byte) error {
-	if err := root.MkdirAll(filepath.Dir(relative), workspaceDirMode); err != nil {
-		return err
-	}
-	if err := refuseNonRegular(root, relative); err != nil {
-		return err
-	}
-	staged := relative + workspaceStagingSuffix
-	if err := root.Remove(staged); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	if err := writeStagedFile(root, staged, content); err != nil {
-		return errors.Join(err, root.Remove(staged))
-	}
-	return root.Rename(staged, relative)
-}
-
-func refuseNonRegular(root *os.Root, relative string) error {
-	info, err := root.Lstat(relative)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("%s: %w", relative, ErrWorkspacePath)
-	}
-	return nil
-}
-
-func writeStagedFile(root *os.Root, staged string, content []byte) error {
-	file, err := root.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, workspaceFileMode)
-	if err != nil {
-		return err
-	}
-	if _, err := file.Write(content); err != nil {
-		return errors.Join(err, file.Close())
-	}
-	return file.Close()
 }

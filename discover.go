@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/Herrscherd/herrscher-backend-kit/child"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
@@ -121,10 +121,9 @@ func readAccount(session *rpcSession) (accountState, error) {
 }
 
 func callAppServer(ctx context.Context, argv, env []string, call func(*rpcSession) error) error {
-	cmd := exec.CommandContext(ctx, argv[0], slices.Concat(argv[1:], []string{"app-server", "--listen", "stdio://"})...)
-	configureChild(cmd)
+	command := child.Command{Argv: slices.Concat(argv, []string{"app-server", "--listen", "stdio://"}), Env: env}
+	cmd := command.Cmd(ctx)
 	cmd.WaitDelay = discoverWaitDelay
-	cmd.Env = env
 	stderr := &stderrCounter{}
 	cmd.Stderr = stderr
 	stdin, err := cmd.StdinPipe()
@@ -140,7 +139,7 @@ func callAppServer(ctx context.Context, argv, env []string, call func(*rpcSessio
 	}
 	sessionErr := runSession(stdin, bufio.NewReader(stdout), call)
 	if sessionErr != nil {
-		if killErr := killProcessTree(cmd); killErr != nil {
+		if killErr := cmd.Cancel(); killErr != nil {
 			sessionErr = errors.Join(sessionErr, killErr)
 		}
 	}
@@ -169,15 +168,6 @@ func (c *stderrCounter) Write(data []byte) (int, error) {
 func logAppServerFailure(err, waitErr error, stderrBytes int) error {
 	slog.Warn("app-server failed", "error", err, "exit_code", exitCode(waitErr), "stderr_bytes", stderrBytes)
 	return err
-}
-
-func killAfterTreeFailure(process *os.Process, treeErr error) error {
-	slog.Warn("taskkill failed, killing the app-server process only", "error", treeErr)
-	err := process.Kill()
-	if err != nil && !errors.Is(err, os.ErrProcessDone) {
-		return err
-	}
-	return nil
 }
 
 func exitCode(err error) int {
@@ -298,7 +288,10 @@ func (s *rpcSession) write(frame map[string]any) error {
 }
 
 func (s *rpcSession) readFrame() (rpcFrame, error) {
-	line, err := readBoundedLine(s.out, discoverFrameMax)
+	line, err := child.ReadLine(s.out, discoverFrameMax)
+	if errors.Is(err, child.ErrLineTooLong) {
+		return rpcFrame{}, fmt.Errorf("read app-server: %w", errFrameTooLarge)
+	}
 	if err != nil && (!errors.Is(err, io.EOF) || len(line) == 0) {
 		return rpcFrame{}, fmt.Errorf("read app-server: %w", err)
 	}
@@ -307,19 +300,4 @@ func (s *rpcSession) readFrame() (rpcFrame, error) {
 		return rpcFrame{}, fmt.Errorf("decode app-server frame: %w", decodeErr)
 	}
 	return frame, nil
-}
-
-func readBoundedLine(reader *bufio.Reader, limit int) ([]byte, error) {
-	var line []byte
-	for {
-		chunk, err := reader.ReadSlice('\n')
-		if len(line)+len(chunk) > limit {
-			return nil, errFrameTooLarge
-		}
-		line = append(line, chunk...)
-		if errors.Is(err, bufio.ErrBufferFull) {
-			continue
-		}
-		return line, err
-	}
 }

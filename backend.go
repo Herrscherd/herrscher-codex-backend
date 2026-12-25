@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Herrscherd/herrscher-backend-kit/prompt"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
@@ -198,22 +199,22 @@ func (b *boundedBuffer) String() string {
 	return string(b.buf)
 }
 
-func runCmd(ctx context.Context, cmdStr, model, effort, dir string, verbose bool, env map[string]string, prompt contracts.Prompt) (string, error) {
+func runCmd(ctx context.Context, cmdStr, model, effort, dir string, verbose bool, env map[string]string, message contracts.Prompt) (string, error) {
 	fields := strings.Fields(cmdStr)
 	if len(fields) == 0 {
 		return "", errEmptyCommand
 	}
-	content := withContext(prompt.Context, withAttachments(prompt.Content, prompt.Attachments))
+	content := turnContent(message)
 	args := append(execArgs(fields, model, effort, selfToolsArgs(dir, env)), stdinPromptArg)
 	cmd := exec.CommandContext(ctx, fields[0], args...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(content)
 	cmd.Env = contracts.MergeEnv(append(os.Environ(),
-		"DCTL_MSG="+prompt.Content,
-		"DCTL_AUTHOR="+prompt.Author,
-		"DCTL_MESSAGE_ID="+prompt.MessageID,
-		"DCTL_CHANNEL="+prompt.ChannelID,
-		"DCTL_ATTACHMENTS="+strings.Join(prompt.Attachments, string(os.PathListSeparator)),
+		"DCTL_MSG="+message.Content,
+		"DCTL_AUTHOR="+message.Author,
+		"DCTL_MESSAGE_ID="+message.MessageID,
+		"DCTL_CHANNEL="+message.ChannelID,
+		"DCTL_ATTACHMENTS="+strings.Join(message.Attachments, string(os.PathListSeparator)),
 	), env)
 	errBuf := &boundedBuffer{limit: stderrCaptureLimit}
 	if verbose {
@@ -226,6 +227,10 @@ func runCmd(ctx context.Context, cmdStr, model, effort, dir string, verbose bool
 		return parseExecOutput(string(out)), &execError{cause: err, stderr: cleanStderr(dir, env, errBuf.String())}
 	}
 	return parseExecOutput(string(out)), nil
+}
+
+func turnContent(message contracts.Prompt) string {
+	return prompt.WithMemory(message.Context, prompt.WithAttachments(message.Content, prompt.AttachedImage, message.Attachments))
 }
 
 func cleanStderr(dir string, env map[string]string, text string) string {
