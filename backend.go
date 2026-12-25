@@ -225,7 +225,7 @@ func runCmd(ctx context.Context, cmdStr, model, effort, dir string, verbose bool
 	answer, readErr := child.Read(run, readExecAnswer)
 	exitErr := run.Wait()
 	if errors.Is(readErr, errLineTooLong) {
-		exitErr = nil
+		answer, exitErr = "", nil
 	}
 	if err := errors.Join(child.IgnoreCut(readErr), exitErr); err != nil {
 		return answer, &execError{cause: err, stderr: cleanStderr(dir, env, errBuf.String())}

@@ -61,7 +61,7 @@ func TestReadExecAnswer(t *testing.T) {
 func TestRunCmdStopsACommandWhoseLineNeverEnds(t *testing.T) {
 	fake := filepath.Join(t.TempDir(), "codex")
 	script := "#!/bin/sh\n" +
-		`echo '{"item":{"type":"agent_message","text":"kept"}}'` + "\n" +
+		`echo '{"item":{"type":"agent_message","text":"hidden"}}'` + "\n" +
 		"exec tr '\\0' x </dev/zero\n"
 	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -73,8 +73,8 @@ func TestRunCmdStopsACommandWhoseLineNeverEnds(t *testing.T) {
 	if _, killed := errors.AsType[*exec.ExitError](err); killed {
 		t.Fatalf("err = %v, want no exit status: the backend stopped the command itself", err)
 	}
-	if got != "kept" {
-		t.Fatalf("answer = %q, want the message read before the long line", got)
+	if got != "" {
+		t.Fatalf("answer = %q, want none: a caller that has a text shows it instead of the error", got)
 	}
 }
 
@@ -105,6 +105,17 @@ func TestRespondDropsTheSessionThatWroteALineTooLong(t *testing.T) {
 	})
 	r := compactingResponder(peer)
 	if _, err := respondWithin(t, r, "un"); !errors.Is(err, errLineTooLong) {
+		t.Fatalf("err = %v, want errLineTooLong", err)
+	}
+	if r.sess != nil {
+		t.Fatal("the session left in the middle of a line was kept")
+	}
+}
+
+func TestCompactDropsTheSessionThatWroteALineTooLong(t *testing.T) {
+	peer := newCompactPeer(t, answerCompaction(agentText("turn-1", strings.Repeat("x", maxLineBytes))))
+	r := compactingResponder(peer)
+	if _, err := r.Compact(t.Context(), contracts.CompactRequest{}, nil); !errors.Is(err, errLineTooLong) {
 		t.Fatalf("err = %v, want errLineTooLong", err)
 	}
 	if r.sess != nil {

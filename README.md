@@ -52,10 +52,12 @@ per message, and additionally exports `DCTL_MSG`, `DCTL_AUTHOR`,
 
 Both modes read the output of codex one line at a time, and a line stops at
 16 MiB. A longer line fails the turn with an error that names the limit: `oneshot`
-stops the command and returns the text read so far, `stream` closes the session, and
-the next turn resumes the thread in a new process. The turn itself is never sent
-again. A resume asks codex to leave the past turns out of its answer
-(`excludeTurns`), so a long thread stays under the limit.
+stops the command and returns no text, so that the error is what the reader sees,
+`stream` closes the session, and the next turn resumes the thread in a new process.
+The turn itself is never sent again. A resume asks codex to leave the past turns out
+of its answer (`excludeTurns`), so a long thread stays under the limit. That field is
+stable since `codex-cli` 0.151.0, which is therefore the oldest version the stream
+mode can resume a thread with.
 
 Both modes run headless with `sandbox_mode="workspace-write"` and the `herrscher`
 MCP auto-approved. An ungated session runs `approval_policy="never"`; a gated one
@@ -176,12 +178,14 @@ Warnings are deduplicated per session when the session has an approver, and per 
 otherwise. Other server requests without a turn id keep the handling they have on
 master: they are not refused for lacking a turn id.
 
-A patch never changes between the request and the edit. Codex sends
-`item/fileChange/patchUpdated` only while the model is still writing the patch. It
-then freezes the patch, asks for the approval and applies that same patch (read in
-the sources of `codex-cli` 0.179.0, not tried against a live server). The paths of
-the earlier updates stay in the request, so it can name more files than the patch
-touches, never fewer.
+A patch never changes between the request and the edit: codex freezes the patch,
+announces its paths in `item/started`, asks for the approval and applies that same
+patch. The paths of the request come from that `item/started`. Codex sends
+`item/fileChange/patchUpdated` only while the model is still writing the patch, and
+only when its `apply_patch_streaming_events` feature is on, which it is not by
+default. The paths of such an update stay in the request, so it can then name more
+files than the patch touches, never fewer (read in the sources of `codex-cli`
+0.179.0, not tried against a live server).
 
 Unrecognised approval requests are declined and logged with a warning
 (`unrecognised approval request`), deduplicated in the same way. They are accepted
