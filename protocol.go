@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"math"
 	"slices"
-	"strconv"
 )
 
 type rpcRequest struct {
@@ -74,7 +73,7 @@ func (id requestID) MarshalJSON() ([]byte, error) {
 }
 
 func (id requestID) matches(sent int) bool {
-	return id.isNumber && int(id.number) == sent
+	return id.isNumber && id.number == float64(sent)
 }
 
 type serverMessage struct {
@@ -264,7 +263,7 @@ func (o wireObject) requestID() requestID {
 	if number := lenient[*float64](raw); number != nil {
 		parsed.isNumber = true
 		parsed.number = *number
-		parsed.key = strconv.FormatFloat(*number, 'f', -1, 64)
+		parsed.key = string(raw)
 	}
 	return parsed
 }

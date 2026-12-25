@@ -45,6 +45,7 @@ func TestDiscoveryWaitsForTheAnswerToItsOwnRequest(t *testing.T) {
 		"a request on another kind of id": `{"id":"approval-1","method":"item/tool/requestUserInput","params":{}}`,
 		"a request on the same id":        `{"id":0,"method":"item/tool/requestUserInput","params":{}}`,
 		"an answer to another request":    `{"id":7,"result":{}}`,
+		"an answer on a fraction":         `{"id":0.5,"result":{}}`,
 	}
 	for name, before := range requests {
 		t.Run(name, func(t *testing.T) {

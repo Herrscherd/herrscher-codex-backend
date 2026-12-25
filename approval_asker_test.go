@@ -268,6 +268,21 @@ func TestApprovalIDIsStablePerRequest(t *testing.T) {
 	}
 }
 
+func TestApprovalIDTellsTwoLargeNumbersApart(t *testing.T) {
+	const largest = 9007199254740992
+	seen := map[string]bool{}
+	for number := largest; number <= largest+1; number++ {
+		id, err := approvalID(methodRequest(t, number, methodApproveCommand))
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[id] = true
+	}
+	if len(seen) != 2 {
+		t.Fatalf("approval ids = %v, want one per request", seen)
+	}
+}
+
 func TestApprovalIDKeepsOnlyThePresentFields(t *testing.T) {
 	id, err := approvalID(parsedMessage(t, `{"id":7,"method":"execCommandApproval","params":{"command":"ls"}}`))
 	if err != nil {
