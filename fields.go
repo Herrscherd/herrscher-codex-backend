@@ -24,6 +24,7 @@ const (
 	fieldPath             = "path"
 	fieldKind             = "kind"
 	fieldMovePath         = "move_path"
+	fieldGrantRoot        = "grantRoot"
 	toolCommand           = "command"
 	toolBash              = "Bash"
 	toolWrite             = "Write"

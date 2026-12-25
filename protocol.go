@@ -177,7 +177,7 @@ func parseParams(fields wireObject) messageParams {
 		willRetry:    fields.flag(fieldWillRetry),
 		errorMessage: fields.object(fieldError).text(fieldMessage),
 		command:      fields.text(fieldCommand),
-		changedPaths: mergePaths(slices.Collect(maps.Keys(fields.object(fieldFileChanges))), fields.changedPaths()),
+		changedPaths: mergePaths(slices.Collect(maps.Keys(fields.object(fieldFileChanges))), fields.changedPaths(), nonEmpty(fields.text(fieldGrantRoot))),
 		turn:         parseTurn(fields.object(fieldTurn)),
 		item:         parseItem(fields.object(fieldItem)),
 	}

@@ -384,7 +384,7 @@ func fakeAppServerMain() {
 	if mode == execLeavesChild || mode == execWaitsForChild {
 		reply(os.Stdout, `{"type":"item.completed","item":{"type":"agent_message","text":"done"}}`)
 		startHeartbeatChild()
-		waitForHeartbeat(os.Getenv(fakeHeartbeatEnv))
+		waitForHeartbeat(context.Background(), os.Getenv(fakeHeartbeatEnv))
 		if mode == execLeavesChild {
 			return
 		}
@@ -425,8 +425,8 @@ func startHeartbeatChild() {
 	}
 }
 
-func waitForHeartbeat(path string) {
-	for {
+func waitForHeartbeat(ctx context.Context, path string) {
+	for ctx.Err() == nil {
 		if info, err := os.Stat(path); err == nil && info.Size() > 0 {
 			return
 		}
@@ -469,7 +469,7 @@ func serveFakeAppServer(in, out *os.File, mode string) {
 			replyTo(out, line, `"result":{"userAgent":"fake"}`)
 		case strings.Contains(line, `"method":"thread/start"`):
 			startHeartbeatChild()
-			waitForHeartbeat(os.Getenv(fakeHeartbeatEnv))
+			waitForHeartbeat(context.Background(), os.Getenv(fakeHeartbeatEnv))
 			replyTo(out, line, `"method":"item/tool/requestUserInput","params":{}`)
 			replyTo(out, line, `"result":{"thread":{"id":"thread-1"}}`)
 		case strings.Contains(line, `"method":"account/read"`):
@@ -504,7 +504,7 @@ func answerModelList(out *os.File, mode, request string) {
 	}
 	if mode == "refusedgrandchild" {
 		startHeartbeatChild()
-		waitForHeartbeat(os.Getenv(fakeHeartbeatEnv))
+		waitForHeartbeat(context.Background(), os.Getenv(fakeHeartbeatEnv))
 	}
 	if mode == "rpcerror" || mode == "refusedgrandchild" {
 		reply(out, `{"id":1,"error":{"code":-32000,"message":"no login"}}`)

@@ -45,11 +45,15 @@ func TestACanceledExecKillsWhatItStarted(t *testing.T) {
 	command := fakeCodexCommand(t, execWaitsForChild)
 	ctx, cancel := context.WithTimeout(t.Context(), processLimit)
 	defer cancel()
+	canceled := make(chan struct{})
 	go func() {
-		waitForHeartbeat(heartbeat)
+		defer close(canceled)
+		waitForHeartbeat(ctx, heartbeat)
 		cancel()
 	}()
 	text, err := runCmd(ctx, command, "", "", t.TempDir(), false, nil, contracts.Prompt{Content: "hi"})
+	cancel()
+	<-canceled
 	if err == nil {
 		t.Fatal("a canceled exec succeeded")
 	}

@@ -357,6 +357,7 @@ func TestAFileApprovalShowsEveryPathCodexNamed(t *testing.T) {
 		note     = `{"path":"/work/note.txt"}`
 		other    = `{"path":"/work/other.txt"}`
 		asked    = `"/work/asked.txt":{}`
+		root     = `{"id":9,"method":"item/fileChange/requestApproval","params":{"turnId":"turn-1","itemId":"item-1","grantRoot":"/srv"}}`
 		noChange = ""
 	)
 	for name, tc := range map[string]struct {
@@ -367,6 +368,7 @@ func TestAFileApprovalShowsEveryPathCodexNamed(t *testing.T) {
 		"a request after an empty notice":    {[]string{fmt.Sprintf(started, noChange), fmt.Sprintf(request, asked)}, "/work/asked.txt"},
 		"two notices of the same item":       {[]string{fmt.Sprintf(started, note), fmt.Sprintf(started, other), fmt.Sprintf(request, noChange)}, "/work/note.txt /work/other.txt"},
 		"a patch updated after its start":    {[]string{fmt.Sprintf(started, note), fmt.Sprintf(updated, other), fmt.Sprintf(request, noChange)}, "/work/note.txt /work/other.txt"},
+		"a request for a whole root":         {[]string{fmt.Sprintf(started, note), root}, "/srv /work/note.txt"},
 		"the same path named more than once": {[]string{fmt.Sprintf(started, note), fmt.Sprintf(updated, note), fmt.Sprintf(request, noChange)}, "/work/note.txt"},
 	} {
 		t.Run(name, func(t *testing.T) {
