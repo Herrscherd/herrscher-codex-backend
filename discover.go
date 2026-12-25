@@ -265,10 +265,7 @@ func (s *rpcSession) request(requestID int, method string, params any) (json.Raw
 		if !message.answers(requestID) {
 			continue
 		}
-		if message.rejection != nil {
-			return nil, fmt.Errorf("%w: %s", errCodexRPC, message.rejection.message)
-		}
-		return message.result, nil
+		return message.result, message.refusal()
 	}
 }
 

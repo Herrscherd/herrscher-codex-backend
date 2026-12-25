@@ -43,8 +43,12 @@ func TestTheEndOfASessionKillsWhatItsServerStarted(t *testing.T) {
 func TestACanceledExecKillsWhatItStarted(t *testing.T) {
 	heartbeat := fakeCodexHeartbeat(t)
 	command := fakeCodexCommand(t, execWaitsForChild)
-	ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), processLimit)
 	defer cancel()
+	go func() {
+		waitForHeartbeat(heartbeat)
+		cancel()
+	}()
 	text, err := runCmd(ctx, command, "", "", t.TempDir(), false, nil, contracts.Prompt{Content: "hi"})
 	if err == nil {
 		t.Fatal("a canceled exec succeeded")

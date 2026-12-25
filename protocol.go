@@ -2,6 +2,8 @@ package codex
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"math"
 	"slices"
 )
@@ -95,6 +97,13 @@ func (m serverMessage) answers(sent int) bool {
 	return !m.isMethodSet && m.id.matches(sent)
 }
 
+func (m serverMessage) refusal() error {
+	if m.rejection == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %s", errCodexRPC, m.rejection.message)
+}
+
 func (m serverMessage) isRequest() bool {
 	return m.id.isPresent && m.isMethodSet
 }
@@ -168,7 +177,7 @@ func parseParams(fields wireObject) messageParams {
 		willRetry:    fields.flag(fieldWillRetry),
 		errorMessage: fields.object(fieldError).text(fieldMessage),
 		command:      fields.text(fieldCommand),
-		changedPaths: fields.object(fieldFileChanges).sortedKeys(),
+		changedPaths: mergePaths(slices.Collect(maps.Keys(fields.object(fieldFileChanges))), fields.changedPaths()),
 		turn:         parseTurn(fields.object(fieldTurn)),
 		item:         parseItem(fields.object(fieldItem)),
 	}
@@ -231,22 +240,18 @@ func (o wireObject) object(key string) wireObject {
 	return lenient[wireObject](o[key])
 }
 
-func (o wireObject) sortedKeys() []string {
-	keys := make([]string, 0, len(o))
-	for key := range o {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	return keys
-}
-
 func (o wireObject) changedPaths() []string {
 	var paths []string
 	for _, change := range lenient[[]wireObject](o[fieldChanges]) {
 		paths = append(paths, nonEmpty(change.text(fieldPath), change.object(fieldKind).text(fieldMovePath))...)
 	}
-	slices.Sort(paths)
-	return paths
+	return mergePaths(paths)
+}
+
+func mergePaths(groups ...[]string) []string {
+	merged := slices.Concat(groups...)
+	slices.Sort(merged)
+	return slices.Compact(merged)
 }
 
 func (o wireObject) exitCode() int {

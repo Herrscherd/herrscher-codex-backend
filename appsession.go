@@ -92,7 +92,7 @@ func (s *appSession) waitResponse(requestID int) (serverMessage, error) {
 		line, err := s.out.ReadBytes('\n')
 		if len(line) > 0 {
 			if msg, parseErr := parseServerMessage(line); parseErr == nil && msg.answers(requestID) {
-				return msg, nil
+				return msg, msg.refusal()
 			}
 		}
 		if err != nil {

@@ -382,9 +382,9 @@ func fakeAppServerMain() {
 		beat(os.Getenv(fakeHeartbeatEnv))
 	}
 	if mode == execLeavesChild || mode == execWaitsForChild {
+		reply(os.Stdout, `{"type":"item.completed","item":{"type":"agent_message","text":"done"}}`)
 		startHeartbeatChild()
 		waitForHeartbeat(os.Getenv(fakeHeartbeatEnv))
-		reply(os.Stdout, `{"type":"item.completed","item":{"type":"agent_message","text":"done"}}`)
 		if mode == execLeavesChild {
 			return
 		}

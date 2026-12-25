@@ -114,9 +114,7 @@ func (c *turnCollector) answerRequest(ctx context.Context, msg serverMessage, ap
 		slog.Error("approval declined: the request names another turn", "method", msg.method, "expected", c.turnID, "got", turn)
 		return respondHoldingSendLock(approvalResponse(msg.id, false))
 	}
-	if paths, isAnnounced := c.pathsByItem[msg.params.itemID]; isAnnounced {
-		msg.params.changedPaths = paths
-	}
+	msg.params.changedPaths = mergePaths(msg.params.changedPaths, c.pathsByItem[msg.params.itemID])
 	return answerApproval(ctx, msg, approvals, respondHoldingSendLock)
 }
 
@@ -268,6 +266,8 @@ func (c *turnCollector) handleAppEvent(msg serverMessage) {
 		c.observeStarted(params.item)
 	case methodItemCompleted:
 		c.observeCompleted(params.item)
+	case methodPatchUpdated:
+		c.announcePaths(params.itemID, params.changedPaths)
 	case methodError:
 		c.observeError(params)
 	}
@@ -293,10 +293,14 @@ func (c *turnCollector) observeStarted(item threadItem) {
 		return
 	}
 	if item.kind == itemFileChange {
-		c.pathsByItem[item.id] = item.changedPaths
+		c.announcePaths(item.id, item.changedPaths)
 		return
 	}
 	c.observeItem(item)
+}
+
+func (c *turnCollector) announcePaths(itemID string, paths []string) {
+	c.pathsByItem[itemID] = mergePaths(c.pathsByItem[itemID], paths)
 }
 
 func (c *turnCollector) observeCompleted(item threadItem) {

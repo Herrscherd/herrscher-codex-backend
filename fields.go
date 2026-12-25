@@ -43,6 +43,7 @@ const (
 	methodItemStarted     = "item/started"
 	methodItemCompleted   = "item/completed"
 	methodAgentText       = "item/agentMessage/delta"
+	methodPatchUpdated    = "item/fileChange/patchUpdated"
 	methodApproveCommand  = "item/commandExecution/requestApproval"
 	methodApproveExec     = "execCommandApproval"
 	methodApproveFiles    = "item/fileChange/requestApproval"
