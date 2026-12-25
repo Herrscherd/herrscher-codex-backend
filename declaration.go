@@ -1,6 +1,9 @@
 package codex
 
-import contracts "github.com/Herrscherd/herrscher-contracts"
+import (
+	"github.com/Herrscherd/herrscher-backend-kit/workspace"
+	contracts "github.com/Herrscherd/herrscher-contracts"
+)
 
 const (
 	envCodexHome      = "CODEX_HOME"
@@ -50,8 +53,8 @@ func backendDeclaration() *contracts.BackendDeclaration {
 		Transcripts: transcriptFormat{},
 		Workspace:   workspacePreparer{},
 		Owned: contracts.OwnedPaths{
-			Worktree:    []string{workspaceConfigRelative, workspaceAgentsRelative},
-			Overwritten: []string{workspaceAgentsRelative},
+			Worktree:    []string{workspaceConfigRelative, workspace.AgentsFile},
+			Overwritten: []string{workspace.AgentsFile},
 			IgnoredDirs: []string{codexDirName},
 		},
 	}

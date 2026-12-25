@@ -63,7 +63,7 @@ func (r *streamResponder) Respond(ctx context.Context, prompt contracts.Prompt, 
 	if err := r.prepareTurn(ctx); err != nil {
 		return "", err
 	}
-	content := withContext(prompt.Context, withAttachments(prompt.Content, prompt.Attachments))
+	content := turnContent(prompt)
 	result, err := r.sess.Send(ctx, content, onEvent)
 	if err != nil {
 		if !restartable(err) {

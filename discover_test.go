@@ -311,33 +311,6 @@ func TestDiscoverListsTheModelsOfAProviderThatNeedsNoOpenAILogin(t *testing.T) {
 	}
 }
 
-func TestKillAfterTreeFailureLogsAndKillsProcess(t *testing.T) {
-	logged := captureLog(t)
-	command := fakeCodexCommand(t, "hang")
-	cmd := exec.CommandContext(context.Background(), command, "app-server")
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if closeErr := stdin.Close(); closeErr != nil {
-			t.Log(closeErr)
-		}
-	})
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	if err := killAfterTreeFailure(cmd.Process, errors.New("taskkill refused")); err != nil {
-		t.Fatal(err)
-	}
-	if waitErr := cmd.Wait(); waitErr == nil {
-		t.Fatal("process survived its kill")
-	}
-	if !strings.Contains(logged.String(), "taskkill failed") {
-		t.Fatalf("fallback kill not logged: %s", logged)
-	}
-}
-
 func fakeAppServerMain() {
 	mode := os.Getenv(fakeModeEnv)
 	if witness := os.Getenv(fakeWitnessEnv); witness != "" {

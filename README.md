@@ -379,9 +379,10 @@ Verify what a given install actually recognizes with `codex debug models`.
 ## Windows process tree
 
 On Windows the child tree is stopped with `taskkill /T /F`, a snapshot taken at kill
-time. No Job Object is used, so a grandchild started after that snapshot, or one that
-detaches before it, can outlive the backend. The Windows CI job runs the discovery and
-kill tests only.
+time. The package `child` of herrscher-backend-kit owns that kill, and a tree it could
+not stop is reported in the error. No Job Object is used, so a grandchild started
+after that snapshot, or one that detaches before it, can outlive the backend. The
+Windows CI job runs the discovery tests only.
 
 ## Further reading
 

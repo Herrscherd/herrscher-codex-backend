@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Herrscherd/herrscher-backend-kit/child"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
@@ -62,10 +63,8 @@ func profileEnv(getenv func(string) string) []string {
 }
 
 func (t probeTarget) command(ctx context.Context, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, t.argv[0], slices.Concat(t.argv[1:], args)...)
-	configureChild(cmd)
+	cmd := child.Command{Argv: slices.Concat(t.argv, args), Env: t.env}.Cmd(ctx)
 	cmd.WaitDelay = probeWaitDelay
-	cmd.Env = t.env
 	return cmd
 }
 

@@ -11,14 +11,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Herrscherd/herrscher-backend-kit/workspace"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
-func prepareWorkspaceIn(t *testing.T, workspace contracts.Workspace) string {
+func prepareWorkspaceIn(t *testing.T, session contracts.Workspace) string {
 	t.Helper()
 	dir := t.TempDir()
-	workspace.Dir = dir
-	if err := (workspacePreparer{}).PrepareWorkspace(context.Background(), workspace); err != nil {
+	session.Dir = dir
+	if err := (workspacePreparer{}).PrepareWorkspace(context.Background(), session); err != nil {
 		t.Fatalf("PrepareWorkspace: %v", err)
 	}
 	return dir
@@ -196,14 +197,14 @@ func TestWorkspaceAgentsKeepsEmptyUserNotes(t *testing.T) {
 }
 
 func TestWorkspaceRewriteIsIdempotent(t *testing.T) {
-	workspace := contracts.Workspace{
+	session := contracts.Workspace{
 		Servers:      []contracts.MCPServer{{Name: "docs", Command: "npx"}},
 		Instructions: contracts.Instructions{Persona: "Tu es Herrscher.", User: stringPointer("notes")},
 	}
-	dir := prepareWorkspaceIn(t, workspace)
+	dir := prepareWorkspaceIn(t, session)
 	first := readWorkspaceFile(t, dir, ".codex/config.toml") + readWorkspaceFile(t, dir, "AGENTS.md")
-	workspace.Dir = dir
-	if err := (workspacePreparer{}).PrepareWorkspace(context.Background(), workspace); err != nil {
+	session.Dir = dir
+	if err := (workspacePreparer{}).PrepareWorkspace(context.Background(), session); err != nil {
 		t.Fatalf("second PrepareWorkspace: %v", err)
 	}
 	second := readWorkspaceFile(t, dir, ".codex/config.toml") + readWorkspaceFile(t, dir, "AGENTS.md")
@@ -221,8 +222,8 @@ func TestWorkspaceReportsAgentsWriteFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), contracts.Workspace{Dir: dir, Instructions: contracts.Instructions{Persona: "Tu es Rho."}})
-	if !errors.Is(err, ErrWorkspacePath) {
-		t.Fatalf("err = %v, want ErrWorkspacePath", err)
+	if !errors.Is(err, workspace.ErrNotRegular) {
+		t.Fatalf("err = %v, want workspace.ErrNotRegular", err)
 	}
 	if !strings.Contains(err.Error(), "agents:") {
 		t.Fatalf("err = %v, want the agents step named", err)
@@ -245,8 +246,8 @@ func TestWorkspaceReportsConfigWriteFailure(t *testing.T) {
 
 func TestWorkspaceRequiresDirectory(t *testing.T) {
 	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), contracts.Workspace{})
-	if !errors.Is(err, ErrWorkspaceDirEmpty) {
-		t.Fatalf("err = %v, want ErrWorkspaceDirEmpty", err)
+	if !errors.Is(err, workspace.ErrNoDirectory) {
+		t.Fatalf("err = %v, want workspace.ErrNoDirectory", err)
 	}
 }
 
