@@ -7,11 +7,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/Herrscherd/herrscher-backend-kit/child"
 	"github.com/Herrscherd/herrscher-backend-kit/prompt"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
@@ -204,12 +205,8 @@ func runCmd(ctx context.Context, cmdStr, model, effort, dir string, verbose bool
 	if len(fields) == 0 {
 		return "", errEmptyCommand
 	}
-	content := turnContent(message)
 	args := append(execArgs(fields, model, effort, selfToolsArgs(dir, env)), stdinPromptArg)
-	cmd := exec.CommandContext(ctx, fields[0], args...)
-	cmd.Dir = dir
-	cmd.Stdin = strings.NewReader(content)
-	cmd.Env = contracts.MergeEnv(append(os.Environ(),
+	environment := contracts.MergeEnv(append(os.Environ(),
 		"DCTL_MSG="+message.Content,
 		"DCTL_AUTHOR="+message.Author,
 		"DCTL_MESSAGE_ID="+message.MessageID,
@@ -217,13 +214,17 @@ func runCmd(ctx context.Context, cmdStr, model, effort, dir string, verbose bool
 		"DCTL_ATTACHMENTS="+strings.Join(message.Attachments, string(os.PathListSeparator)),
 	), env)
 	errBuf := &boundedBuffer{limit: stderrCaptureLimit}
+	var stderr io.Writer = errBuf
 	if verbose {
-		cmd.Stderr = io.MultiWriter(os.Stderr, errBuf)
-	} else {
-		cmd.Stderr = errBuf
+		stderr = io.MultiWriter(os.Stderr, errBuf)
 	}
-	out, err := cmd.Output()
+	run, err := child.Command{Argv: slices.Concat(fields[:1], args), Dir: dir, Env: environment}.Start(ctx, turnContent(message), stderr)
 	if err != nil {
+		return "", &execError{cause: err}
+	}
+	defer run.Stop()
+	out, readErr := child.Read(run, io.ReadAll)
+	if err := errors.Join(child.IgnoreCut(readErr), run.Wait()); err != nil {
 		return parseExecOutput(string(out)), &execError{cause: err, stderr: cleanStderr(dir, env, errBuf.String())}
 	}
 	return parseExecOutput(string(out)), nil

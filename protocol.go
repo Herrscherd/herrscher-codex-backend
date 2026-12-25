@@ -87,6 +87,10 @@ type serverMessage struct {
 	rejection      *rpcFrameError
 }
 
+func (m serverMessage) answers(sent int) bool {
+	return !m.isMethodSet && m.id.matches(sent)
+}
+
 func (m serverMessage) isRequest() bool {
 	return m.id.isPresent && m.isMethodSet
 }
@@ -117,15 +121,17 @@ const (
 	itemCommand
 	itemAgentMessage
 	itemCompaction
+	itemFileChange
 )
 
 type threadItem struct {
-	id       string
-	kind     itemKind
-	text     string
-	command  string
-	status   string
-	exitCode int
+	id           string
+	kind         itemKind
+	text         string
+	command      string
+	status       string
+	exitCode     int
+	changedPaths []string
 }
 
 func parseServerMessage(line []byte) (serverMessage, error) {
@@ -177,12 +183,13 @@ func parseTurn(fields wireObject) turnState {
 
 func parseItem(fields wireObject) threadItem {
 	return threadItem{
-		id:       fields.text(fieldID),
-		kind:     parseItemKind(fields.text(fieldType)),
-		text:     fields.text(fieldText),
-		command:  fields.text(fieldCommand),
-		status:   fields.text(fieldStatus),
-		exitCode: fields.exitCode(),
+		id:           fields.text(fieldID),
+		kind:         parseItemKind(fields.text(fieldType)),
+		text:         fields.text(fieldText),
+		command:      fields.text(fieldCommand),
+		status:       fields.text(fieldStatus),
+		exitCode:     fields.exitCode(),
+		changedPaths: fields.changedPaths(),
 	}
 }
 
@@ -194,6 +201,8 @@ func parseItemKind(name string) itemKind {
 		return itemAgentMessage
 	case itemContextCompaction:
 		return itemCompaction
+	case "fileChange":
+		return itemFileChange
 	}
 	return itemOther
 }
@@ -224,6 +233,15 @@ func (o wireObject) sortedKeys() []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+func (o wireObject) changedPaths() []string {
+	var paths []string
+	for _, change := range lenient[[]wireObject](o[fieldChanges]) {
+		paths = append(paths, nonEmpty(change.text(fieldPath), change.object(fieldKind).text(fieldMovePath))...)
+	}
+	slices.Sort(paths)
+	return paths
 }
 
 func (o wireObject) exitCode() int {

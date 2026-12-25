@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Herrscherd/herrscher-backend-kit/child"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
@@ -285,7 +286,7 @@ func TestStopProcessReportsAWaitFailureOtherThanAnExit(t *testing.T) {
 }
 
 func TestStopProcessIgnoresTheExitStatusOfTheChild(t *testing.T) {
-	cmd := exec.CommandContext(context.Background(), "sh", "-c", "exit 3")
+	cmd := child.Command{Argv: []string{"sh", "-c", "exit 3"}}.Cmd(t.Context())
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

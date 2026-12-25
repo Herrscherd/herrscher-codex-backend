@@ -33,11 +33,12 @@ type turnCollector struct {
 	deltas         strings.Builder
 	observed       bool
 	calls          callTracker
+	pathsByItem    map[string][]string
 }
 
 func readTurn(ctx context.Context, reader *bufio.Reader, scope turnScope, onEvent func(contracts.BackendEvent), approvals *approver, respondHoldingSendLock func(approvalReply) error) (turnResult, error) {
 	approvals = approvalsForTurn(ctx, approvals)
-	collector := &turnCollector{scope: scope, onEvent: onEvent, warner: warnerFor(approvals)}
+	collector := &turnCollector{scope: scope, onEvent: onEvent, warner: warnerFor(approvals), pathsByItem: make(map[string][]string)}
 	result, err := collector.read(ctx, reader, approvals, respondHoldingSendLock)
 	if declined := collector.declineParkedRequests(respondHoldingSendLock); declined != nil {
 		err = errors.Join(err, declined)
@@ -113,6 +114,9 @@ func (c *turnCollector) answerRequest(ctx context.Context, msg serverMessage, ap
 		slog.Error("approval declined: the request names another turn", "method", msg.method, "expected", c.turnID, "got", turn)
 		return respondHoldingSendLock(approvalResponse(msg.id, false))
 	}
+	if paths, isAnnounced := c.pathsByItem[msg.params.itemID]; isAnnounced {
+		msg.params.changedPaths = paths
+	}
 	return answerApproval(ctx, msg, approvals, respondHoldingSendLock)
 }
 
@@ -151,10 +155,7 @@ func (c *turnCollector) declineParkedRequests(respondHoldingSendLock func(approv
 }
 
 func (c *turnCollector) adoptTurnResponse(msg serverMessage) error {
-	if c.scope.requestID == 0 || msg.isMethodSet {
-		return nil
-	}
-	if !msg.id.matches(c.scope.requestID) {
+	if c.scope.requestID == 0 || !msg.answers(c.scope.requestID) {
 		return nil
 	}
 	return c.learnTurnID(msg.resultTurnID)
@@ -289,6 +290,10 @@ func (c *turnCollector) observeStarted(item threadItem) {
 	}
 	if item.kind == itemCommand {
 		c.startCommand(item)
+		return
+	}
+	if item.kind == itemFileChange {
+		c.pathsByItem[item.id] = item.changedPaths
 		return
 	}
 	c.observeItem(item)

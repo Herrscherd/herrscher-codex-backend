@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -215,7 +217,7 @@ func requireHeartbeatStopped(t *testing.T, heartbeat string) {
 	}
 	time.Sleep(300 * time.Millisecond)
 	if after := fileSize(t, heartbeat); after != before {
-		t.Fatalf("grandchild still writing after discover returned: %d -> %d bytes", before, after)
+		t.Fatalf("grandchild still writing after its command returned: %d -> %d bytes", before, after)
 	}
 }
 
@@ -353,6 +355,15 @@ func fakeAppServerMain() {
 	if mode == heartbeatModeName {
 		beat(os.Getenv(fakeHeartbeatEnv))
 	}
+	if mode == execLeavesChild || mode == execWaitsForChild {
+		startHeartbeatChild()
+		waitForHeartbeat(os.Getenv(fakeHeartbeatEnv))
+		reply(os.Stdout, `{"type":"item.completed","item":{"type":"agent_message","text":"done"}}`)
+		if mode == execLeavesChild {
+			return
+		}
+		time.Sleep(time.Hour)
+	}
 	serveFakeAppServer(os.Stdin, os.Stdout, mode)
 	if mode == "linger" {
 		time.Sleep(time.Hour)
@@ -403,6 +414,14 @@ func reply(out *os.File, line string) {
 	}
 }
 
+func replyTo(out *os.File, request, fields string) {
+	var frame rpcFrame
+	if err := json.Unmarshal([]byte(request), &frame); err != nil {
+		panic(err)
+	}
+	reply(out, fmt.Sprintf(`{"id":%d,%s}`, *frame.ID, fields))
+}
+
 func serveFakeAppServer(in, out *os.File, mode string) {
 	switch mode {
 	case "flood":
@@ -421,7 +440,12 @@ func serveFakeAppServer(in, out *os.File, mode string) {
 		line := scanner.Text()
 		switch {
 		case strings.Contains(line, `"method":"initialize"`):
-			reply(out, `{"id":0,"result":{"userAgent":"fake"}}`)
+			replyTo(out, line, `"result":{"userAgent":"fake"}`)
+		case strings.Contains(line, `"method":"thread/start"`):
+			startHeartbeatChild()
+			waitForHeartbeat(os.Getenv(fakeHeartbeatEnv))
+			replyTo(out, line, `"method":"item/tool/requestUserInput","params":{}`)
+			replyTo(out, line, `"result":{"thread":{"id":"thread-1"}}`)
 		case strings.Contains(line, `"method":"account/read"`):
 			answerAccountRead(out, mode)
 		case strings.Contains(line, `"method":"model/list"`):
@@ -465,6 +489,7 @@ func answerModelList(out *os.File, mode, request string) {
 		return
 	}
 	reply(out, `{"method":"notice","params":{}}`)
+	reply(out, `{"id":1,"method":"item/tool/requestUserInput","params":{}}`)
 	reply(out, `{"id":1,"result":{"data":[{"model":"gpt-7","displayName":"GPT-7","hidden":false,"isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"high"}]},{"model":"gpt-secret","displayName":"Hidden","hidden":true,"supportedReasoningEfforts":[]}],"nextCursor":"next"}}`)
 }
 

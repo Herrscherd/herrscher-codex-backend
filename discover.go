@@ -25,7 +25,7 @@ const (
 	appServerCallID       = 1
 	appServerAccountID    = 2
 	discoverFrameMax      = 4 << 20
-	discoverWaitDelay     = 2 * time.Second
+	appServerWaitDelay    = 2 * time.Second
 )
 
 var (
@@ -36,6 +36,7 @@ var (
 
 type rpcFrame struct {
 	ID     *int            `json:"id"`
+	Method string          `json:"method"`
 	Result json.RawMessage `json:"result"`
 	Error  *rpcFrameError  `json:"error"`
 }
@@ -132,7 +133,7 @@ func readAccount(session *rpcSession) (accountState, error) {
 func callAppServer(ctx context.Context, argv, env []string, call func(*rpcSession) error) error {
 	command := child.Command{Argv: slices.Concat(argv, []string{"app-server", "--listen", "stdio://"}), Env: env}
 	cmd := command.Cmd(ctx)
-	cmd.WaitDelay = discoverWaitDelay
+	cmd.WaitDelay = appServerWaitDelay
 	stderr := &stderrCounter{}
 	cmd.Stderr = stderr
 	stdin, err := cmd.StdinPipe()
@@ -272,7 +273,7 @@ func (s *rpcSession) request(requestID int, method string, params any) (json.Raw
 		if err != nil {
 			return nil, err
 		}
-		if frame.ID == nil || *frame.ID != requestID {
+		if frame.Method != "" || frame.ID == nil || *frame.ID != requestID {
 			continue
 		}
 		if frame.Error != nil {
