@@ -168,7 +168,7 @@ func TestParseServerMessageTellsARequestFromANoticeAndAReply(t *testing.T) {
 				}
 				return
 			}
-			if message.rejection == nil || message.rejection.Message != tc.rejection {
+			if message.rejection == nil || message.rejection.message != tc.rejection {
 				t.Fatalf("rejection = %+v, want %q", message.rejection, tc.rejection)
 			}
 		})

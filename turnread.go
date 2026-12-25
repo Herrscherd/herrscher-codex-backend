@@ -69,7 +69,7 @@ func (c *turnCollector) consumeLine(ctx context.Context, line []byte, approvals 
 	}
 	c.observed = true
 	if msg.rejection != nil {
-		return c.reject(msg.rejection.Message), true, nil
+		return c.reject(msg.rejection.message), true, nil
 	}
 	if err := c.adoptTurnResponse(msg); err != nil {
 		return turnResult{}, true, err

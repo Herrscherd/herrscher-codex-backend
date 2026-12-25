@@ -84,7 +84,12 @@ type serverMessage struct {
 	params         messageParams
 	resultThreadID string
 	resultTurnID   string
-	rejection      *rpcFrameError
+	result         json.RawMessage
+	rejection      *rpcRejection
+}
+
+type rpcRejection struct {
+	message string
 }
 
 func (m serverMessage) answers(sent int) bool {
@@ -147,9 +152,10 @@ func parseServerMessage(line []byte) (serverMessage, error) {
 		params:         parseParams(fields.object(fieldParams)),
 		resultThreadID: result.object(fieldThread).text(fieldID),
 		resultTurnID:   result.object(fieldTurn).text(fieldID),
+		result:         fields[fieldResult],
 	}
 	if rejection := fields.object(fieldError); rejection != nil {
-		message.rejection = &rpcFrameError{Message: rejection.text(fieldMessage)}
+		message.rejection = &rpcRejection{message: rejection.text(fieldMessage)}
 	}
 	return message, nil
 }

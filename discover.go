@@ -34,17 +34,6 @@ var (
 	errFrameTooLarge  = errors.New("app-server frame exceeds the size limit")
 )
 
-type rpcFrame struct {
-	ID     *int            `json:"id"`
-	Method string          `json:"method"`
-	Result json.RawMessage `json:"result"`
-	Error  *rpcFrameError  `json:"error"`
-}
-
-type rpcFrameError struct {
-	Message string `json:"message"`
-}
-
 type accountState struct {
 	Account *struct {
 		Type string `json:"type"`
@@ -269,17 +258,17 @@ func (s *rpcSession) request(requestID int, method string, params any) (json.Raw
 		return nil, err
 	}
 	for {
-		frame, err := s.readFrame()
+		message, err := s.readMessage()
 		if err != nil {
 			return nil, err
 		}
-		if frame.Method != "" || frame.ID == nil || *frame.ID != requestID {
+		if !message.answers(requestID) {
 			continue
 		}
-		if frame.Error != nil {
-			return nil, fmt.Errorf("%w: %s", errCodexRPC, frame.Error.Message)
+		if message.rejection != nil {
+			return nil, fmt.Errorf("%w: %s", errCodexRPC, message.rejection.message)
 		}
-		return frame.Result, nil
+		return message.result, nil
 	}
 }
 
@@ -294,17 +283,17 @@ func (s *rpcSession) write(frame any) error {
 	return nil
 }
 
-func (s *rpcSession) readFrame() (rpcFrame, error) {
+func (s *rpcSession) readMessage() (serverMessage, error) {
 	line, err := child.ReadLine(s.out, discoverFrameMax)
 	if errors.Is(err, child.ErrLineTooLong) {
-		return rpcFrame{}, fmt.Errorf("read app-server: %w", errFrameTooLarge)
+		return serverMessage{}, fmt.Errorf("read app-server: %w", errFrameTooLarge)
 	}
 	if err != nil && (!errors.Is(err, io.EOF) || len(line) == 0) {
-		return rpcFrame{}, fmt.Errorf("read app-server: %w", err)
+		return serverMessage{}, fmt.Errorf("read app-server: %w", err)
 	}
-	var frame rpcFrame
-	if decodeErr := json.Unmarshal(line, &frame); decodeErr != nil {
-		return rpcFrame{}, fmt.Errorf("decode app-server frame: %w", decodeErr)
+	message, err := parseServerMessage(line)
+	if err != nil {
+		return serverMessage{}, fmt.Errorf("decode app-server frame: %w", err)
 	}
-	return frame, nil
+	return message, nil
 }

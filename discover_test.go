@@ -4,9 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -37,6 +37,31 @@ func TestDiscoveryOpensItsSessionInTheOrderCodexExpects(t *testing.T) {
 `
 	if written.String() != want {
 		t.Fatalf("written = %s, want %s", written.String(), want)
+	}
+}
+
+func TestDiscoveryWaitsForTheAnswerToItsOwnRequest(t *testing.T) {
+	requests := map[string]string{
+		"a request on another kind of id": `{"id":"approval-1","method":"item/tool/requestUserInput","params":{}}`,
+		"a request on the same id":        `{"id":0,"method":"item/tool/requestUserInput","params":{}}`,
+		"an answer to another request":    `{"id":7,"result":{}}`,
+	}
+	for name, before := range requests {
+		t.Run(name, func(t *testing.T) {
+			lines := before + "\n" + `{"id":0,"error":{"message":"the real answer"}}` + "\n"
+			err := runSession(io.Discard, bufio.NewReader(strings.NewReader(lines)), func(*rpcSession) error { return nil })
+			if !errors.Is(err, errCodexRPC) || !strings.Contains(err.Error(), "the real answer") {
+				t.Fatalf("err = %v, want the refusal codex answered", err)
+			}
+		})
+	}
+}
+
+func TestDiscoveryStopsOnALineThatIsNotJSON(t *testing.T) {
+	replies := bufio.NewReader(strings.NewReader("not json\n"))
+	err := runSession(io.Discard, replies, func(*rpcSession) error { return nil })
+	if err == nil || !strings.Contains(err.Error(), "decode app-server frame") {
+		t.Fatalf("err = %v, want the line refused", err)
 	}
 }
 
@@ -415,11 +440,11 @@ func reply(out *os.File, line string) {
 }
 
 func replyTo(out *os.File, request, fields string) {
-	var frame rpcFrame
-	if err := json.Unmarshal([]byte(request), &frame); err != nil {
+	message, err := parseServerMessage([]byte(request))
+	if err != nil {
 		panic(err)
 	}
-	reply(out, fmt.Sprintf(`{"id":%d,%s}`, *frame.ID, fields))
+	reply(out, fmt.Sprintf(`{"id":%s,%s}`, message.id.wire, fields))
 }
 
 func serveFakeAppServer(in, out *os.File, mode string) {
