@@ -49,7 +49,7 @@ func readTurn(ctx context.Context, reader *bufio.Reader, scope turnScope, onEven
 
 func (c *turnCollector) read(ctx context.Context, reader *bufio.Reader, approvals *approver, respondHoldingSendLock func(approvalReply) error) (turnResult, error) {
 	for {
-		line, err := reader.ReadBytes('\n')
+		line, err := readLine(reader)
 		if len(line) > 0 {
 			result, done, handleErr := c.consumeLine(ctx, line, approvals, respondHoldingSendLock)
 			if done || handleErr != nil {
@@ -250,7 +250,7 @@ func (c *turnCollector) outcome() turnResult {
 }
 
 func (c *turnCollector) readFailure(err error) (turnResult, error) {
-	if !c.observed {
+	if !c.observed && !errors.Is(err, errLineTooLong) {
 		return c.result, errors.Join(errTurnNotStarted, err)
 	}
 	return c.result, fmt.Errorf("codex read turn: %w", err)

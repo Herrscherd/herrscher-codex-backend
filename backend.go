@@ -2,7 +2,6 @@ package codex
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -223,11 +222,15 @@ func runCmd(ctx context.Context, cmdStr, model, effort, dir string, verbose bool
 		return "", &execError{cause: err}
 	}
 	defer run.Stop()
-	out, readErr := child.Read(run, io.ReadAll)
-	if err := errors.Join(child.IgnoreCut(readErr), run.Wait()); err != nil {
-		return parseExecOutput(string(out)), &execError{cause: err, stderr: cleanStderr(dir, env, errBuf.String())}
+	answer, readErr := child.Read(run, readExecAnswer)
+	exitErr := run.Wait()
+	if errors.Is(readErr, errLineTooLong) {
+		answer, exitErr = "", nil
 	}
-	return parseExecOutput(string(out)), nil
+	if err := errors.Join(child.IgnoreCut(readErr), exitErr); err != nil {
+		return answer, &execError{cause: err, stderr: cleanStderr(dir, env, errBuf.String())}
+	}
+	return answer, nil
 }
 
 func turnContent(message contracts.Prompt) string {
@@ -270,35 +273,4 @@ func execArgs(fields []string, model, effort string, selfTools []string) []strin
 		args = append(args, "-c", "model_reasoning_effort="+effort)
 	}
 	return args
-}
-
-func parseExecOutput(out string) string {
-	fallback := ""
-	for out != "" {
-		idx := strings.LastIndexByte(out, '\n')
-		raw := out[idx+1:]
-		if idx < 0 {
-			out = ""
-		} else {
-			out = out[:idx]
-		}
-		line := strings.TrimSpace(raw)
-		if line == "" {
-			continue
-		}
-		var event struct {
-			Type string `json:"type"`
-			Item struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
-			} `json:"item"`
-		}
-		if json.Unmarshal([]byte(line), &event) == nil && (event.Item.Type == "agentMessage" || event.Item.Type == "agent_message") && event.Item.Text != "" {
-			return event.Item.Text
-		}
-		if !strings.HasPrefix(line, "{") && fallback == "" {
-			fallback = line
-		}
-	}
-	return fallback
 }
