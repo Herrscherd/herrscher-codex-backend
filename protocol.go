@@ -41,6 +41,11 @@ type threadParams struct {
 	ThreadID string `json:"threadId"`
 }
 
+type threadResumeParams struct {
+	ThreadID     string `json:"threadId"`
+	ExcludeTurns bool   `json:"excludeTurns"`
+}
+
 type turnStartParams struct {
 	ThreadID string      `json:"threadId"`
 	Input    []textInput `json:"input"`

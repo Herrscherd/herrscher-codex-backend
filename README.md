@@ -50,6 +50,13 @@ one of the declared, env-backed settings.
 per message, and additionally exports `DCTL_MSG`, `DCTL_AUTHOR`,
 `DCTL_MESSAGE_ID`, `DCTL_CHANNEL` and `DCTL_ATTACHMENTS` to the child.
 
+Both modes read the output of codex one line at a time, and a line stops at
+16 MiB. A longer line fails the turn with an error that names the limit: `oneshot`
+stops the command and returns the text read so far, `stream` closes the session, and
+the next turn resumes the thread in a new process. The turn itself is never sent
+again. A resume asks codex to leave the past turns out of its answer
+(`excludeTurns`), so a long thread stays under the limit.
+
 Both modes run headless with `sandbox_mode="workspace-write"` and the `herrscher`
 MCP auto-approved. An ungated session runs `approval_policy="never"`; a gated one
 runs `on-request` and answers each approval (see [Approvals](#approvals)). Any
@@ -168,6 +175,13 @@ the session: the asker is not called, and the refusal is logged with a warning.
 Warnings are deduplicated per session when the session has an approver, and per turn
 otherwise. Other server requests without a turn id keep the handling they have on
 master: they are not refused for lacking a turn id.
+
+A patch never changes between the request and the edit. Codex sends
+`item/fileChange/patchUpdated` only while the model is still writing the patch. It
+then freezes the patch, asks for the approval and applies that same patch (read in
+the sources of `codex-cli` 0.179.0, not tried against a live server). The paths of
+the earlier updates stay in the request, so it can name more files than the patch
+touches, never fewer.
 
 Unrecognised approval requests are declined and logged with a warning
 (`unrecognised approval request`), deduplicated in the same way. They are accepted

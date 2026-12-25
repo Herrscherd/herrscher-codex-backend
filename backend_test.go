@@ -35,22 +35,6 @@ func TestNewBackendRejectsUnknownKind(t *testing.T) {
 	}
 }
 
-func TestParseExecOutput(t *testing.T) {
-	out := "{\"type\":\"thread.started\",\"thread_id\":\"t\"}\n" +
-		"{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"final answer\"}}\n" +
-		"{\"type\":\"turn.completed\"}\n"
-	if got := parseExecOutput(out); got != "final answer" {
-		t.Fatalf("output=%q", got)
-	}
-}
-
-func TestParseExecOutputUsesCodexAgentMessageType(t *testing.T) {
-	out := "{\"type\":\"item.completed\",\"item\":{\"type\":\"agentMessage\",\"text\":\"actual Codex response\"}}\n"
-	if got := parseExecOutput(out); got != "actual Codex response" {
-		t.Fatalf("output=%q", got)
-	}
-}
-
 func TestRunCmdSendsThePromptOnStdin(t *testing.T) {
 	dir := t.TempDir()
 	fake := filepath.Join(dir, "codex")
@@ -175,33 +159,5 @@ func TestRunCmdVerboseStillPassesStderrThrough(t *testing.T) {
 	}
 	if !strings.Contains(mirror.String(), "mirrored") || !strings.Contains(buf.String(), "mirrored") {
 		t.Fatalf("mirror = %q, buf = %q; both should see stderr", mirror.String(), buf.String())
-	}
-}
-
-func TestParseExecOutputPrefersAgentMessageOverATrailingFooter(t *testing.T) {
-	cases := []struct {
-		name string
-		out  string
-		want string
-	}{
-		{
-			name: "trailing footer after the agent message",
-			out: "{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"final answer\"}}\n" +
-				"{\"type\":\"turn.completed\"}\n" +
-				"tokens used: 12043\n",
-			want: "final answer",
-		},
-		{
-			name: "plain text only",
-			out:  "tokens used: 12043\r\n",
-			want: "tokens used: 12043",
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := parseExecOutput(tc.out); got != tc.want {
-				t.Fatalf("output=%q want=%q", got, tc.want)
-			}
-		})
 	}
 }

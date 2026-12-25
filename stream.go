@@ -46,7 +46,7 @@ func (r *streamResponder) rememberToken(threadID string) {
 }
 
 func (r *streamResponder) abandonUnsettled(err error) error {
-	if errors.Is(err, errTurnIDMismatch) || errors.Is(err, errParkedFull) {
+	if errors.Is(err, errTurnIDMismatch) || errors.Is(err, errParkedFull) || errors.Is(err, errLineTooLong) {
 		r.dropSession()
 	}
 	return err
