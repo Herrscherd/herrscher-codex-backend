@@ -50,7 +50,7 @@ func TestNativeSpawnInheritsAndInjectionReplaces(t *testing.T) {
 func writeEnvProbeScript(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "codex")
-	script := "#!/bin/sh\nprintf 'DCTL_MSG=%s HERRSCHER_ENV_PROBE=%s\\n' \"$DCTL_MSG\" \"$HERRSCHER_ENV_PROBE\"\n"
+	script := "#!/bin/sh\nprintf 'DCTL_MSG=%s DCTL_ATTACHMENTS=%s HERRSCHER_ENV_PROBE=%s\\n' \"$DCTL_MSG\" \"$DCTL_ATTACHMENTS\" \"$HERRSCHER_ENV_PROBE\"\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -84,11 +84,12 @@ func TestOneShotKeepsItsOwnVariables(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewBackend: %v", err)
 	}
-	out, err := b.Respond(context.Background(), contracts.Prompt{Content: "hello", Author: "someone"}, nil)
+	out, err := b.Respond(context.Background(), contracts.Prompt{Content: "hello", Author: "someone", Attachments: []string{"/tmp/a.png", "/tmp/b.png"}}, nil)
 	if err != nil {
 		t.Fatalf("Respond: %v (output %q)", err, out)
 	}
-	if !strings.Contains(out, "DCTL_MSG=hello") {
+	attachments := "/tmp/a.png" + string(os.PathListSeparator) + "/tmp/b.png"
+	if !strings.Contains(out, "DCTL_MSG=hello DCTL_ATTACHMENTS="+attachments+" ") {
 		t.Fatalf("injection clobbered the backend's own variables:\n%s", out)
 	}
 }

@@ -288,7 +288,10 @@ func (s *rpcSession) write(frame map[string]any) error {
 }
 
 func (s *rpcSession) readFrame() (rpcFrame, error) {
-	line, err := readBoundedLine(s.out, discoverFrameMax)
+	line, err := child.ReadLine(s.out, discoverFrameMax)
+	if errors.Is(err, child.ErrLineTooLong) {
+		return rpcFrame{}, fmt.Errorf("read app-server: %w", errFrameTooLarge)
+	}
 	if err != nil && (!errors.Is(err, io.EOF) || len(line) == 0) {
 		return rpcFrame{}, fmt.Errorf("read app-server: %w", err)
 	}
@@ -297,19 +300,4 @@ func (s *rpcSession) readFrame() (rpcFrame, error) {
 		return rpcFrame{}, fmt.Errorf("decode app-server frame: %w", decodeErr)
 	}
 	return frame, nil
-}
-
-func readBoundedLine(reader *bufio.Reader, limit int) ([]byte, error) {
-	var line []byte
-	for {
-		chunk, err := reader.ReadSlice('\n')
-		if len(line)+len(chunk) > limit {
-			return nil, errFrameTooLarge
-		}
-		line = append(line, chunk...)
-		if errors.Is(err, bufio.ErrBufferFull) {
-			continue
-		}
-		return line, err
-	}
 }

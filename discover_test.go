@@ -177,13 +177,31 @@ func TestDiscoverDeadlineKillsGrandchildHoldingStdout(t *testing.T) {
 	if elapsed := time.Since(started); elapsed > 5*time.Second {
 		t.Fatalf("discover took %v past its 1.5s deadline", elapsed)
 	}
+	requireHeartbeatStopped(t, heartbeat)
+}
+
+func TestDiscoverKillsTheGrandchildOfARefusedSession(t *testing.T) {
+	heartbeat := filepath.Join(t.TempDir(), "heartbeat")
+	t.Setenv(fakeHeartbeatEnv, heartbeat)
+	command := fakeCodexCommand(t, "refusedgrandchild")
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	_, err := discover(ctx, contracts.DiscoveryAccess{Getenv: envWith(command)})
+	if !errors.Is(err, errCodexRPC) {
+		t.Fatalf("err = %v, want errCodexRPC", err)
+	}
+	requireHeartbeatStopped(t, heartbeat)
+}
+
+func requireHeartbeatStopped(t *testing.T, heartbeat string) {
+	t.Helper()
 	before := fileSize(t, heartbeat)
 	if before == 0 {
 		t.Fatal("grandchild never started")
 	}
 	time.Sleep(300 * time.Millisecond)
 	if after := fileSize(t, heartbeat); after != before {
-		t.Fatalf("grandchild still writing after the deadline: %d -> %d bytes", before, after)
+		t.Fatalf("grandchild still writing after discover returned: %d -> %d bytes", before, after)
 	}
 }
 
@@ -356,6 +374,15 @@ func startHeartbeatChild() {
 	}
 }
 
+func waitForHeartbeat(path string) {
+	for {
+		if info, err := os.Stat(path); err == nil && info.Size() > 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func reply(out *os.File, line string) {
 	if _, err := out.WriteString(line + "\n"); err != nil {
 		panic(err)
@@ -411,7 +438,11 @@ func answerModelList(out *os.File, mode, request string) {
 		reply(out, strings.Repeat("x", discoverFrameMax+1))
 		return
 	}
-	if mode == "rpcerror" {
+	if mode == "refusedgrandchild" {
+		startHeartbeatChild()
+		waitForHeartbeat(os.Getenv(fakeHeartbeatEnv))
+	}
+	if mode == "rpcerror" || mode == "refusedgrandchild" {
 		reply(out, `{"id":1,"error":{"code":-32000,"message":"no login"}}`)
 		return
 	}
