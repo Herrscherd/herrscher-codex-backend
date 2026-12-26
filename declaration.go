@@ -26,7 +26,8 @@ func backendDeclaration() *contracts.BackendDeclaration {
 			Command: []string{codexName, "login"},
 			Form:    contracts.LoginBrowser,
 		},
-		Status: []string{codexName, "login", "status"},
+		Status:  []string{codexName, "login", "status"},
+		Install: []string{"npm", "install", "-g", "@openai/codex"},
 		Home: contracts.HomeDeclaration{
 			Env: envCodexHome,
 			Dir: codexDirName,

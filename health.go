@@ -72,10 +72,19 @@ func (t probeTarget) command(ctx context.Context, args ...string) *exec.Cmd {
 func probe(ctx context.Context, access contracts.ProbeAccess) contracts.ProbeReport {
 	target := probeTargetOf(access)
 	report := target.loginStatus(ctx)
-	if report.State != contracts.HealthOK || !access.Deep {
-		return report
+	if report.State == contracts.HealthOK && access.Deep {
+		report = target.minimalTurn(ctx)
 	}
-	return target.minimalTurn(ctx)
+	report.Version = target.version(ctx)
+	return report
+}
+
+func (t probeTarget) version(ctx context.Context) string {
+	output, err := t.command(ctx, "--version").Output()
+	if err != nil {
+		return ""
+	}
+	return health.Version(string(output))
 }
 
 func (t probeTarget) loginStatus(ctx context.Context) contracts.ProbeReport {
