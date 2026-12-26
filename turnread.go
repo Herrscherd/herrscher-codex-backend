@@ -285,7 +285,7 @@ func (c *turnCollector) appendDelta(delta string) {
 func (c *turnCollector) observeStarted(item threadItem) {
 	if c.scope.compaction {
 		if item.kind == itemCompaction {
-			c.emitToolStart(item, compactionTool, "")
+			c.emitToolStart(item, compactionTool, "", "")
 		}
 		return
 	}

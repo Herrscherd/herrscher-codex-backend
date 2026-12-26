@@ -35,6 +35,41 @@ func TestCommandStartCarriesItsItemIDAsTheStartedCall(t *testing.T) {
 	}
 }
 
+func TestCommandStartCarriesItsWholeMultilineCommand(t *testing.T) {
+	const command = "set -e\ngo test ./...\ngo vet ./..."
+	events := runToolTurn(t, turnScope{threadID: toolTestThread},
+		toolTurnStarted(),
+		toolItemNotice(methodItemStarted, commandItem("call-4", "inProgress", command, nil)),
+		toolTurnCompleted(),
+	)
+	if call := mustToolCall(t, events[0]); call.Command != command {
+		t.Fatalf("command = %q, want the whole command %q", call.Command, command)
+	}
+}
+
+func TestCompactionStartCarriesNoCommand(t *testing.T) {
+	compaction := map[string]any{fieldID: "c3", fieldType: itemContextCompaction}
+	events := runToolTurn(t, turnScope{threadID: toolTestThread, compaction: true},
+		toolItemNotice(methodItemStarted, compaction),
+		toolTurnCompleted(),
+	)
+	if call := mustToolCall(t, events[0]); call.Command != "" {
+		t.Fatalf("command = %q, want none for a compaction", call.Command)
+	}
+}
+
+func TestFinishedCommandCarriesNoCommand(t *testing.T) {
+	events := runToolTurn(t, turnScope{threadID: toolTestThread},
+		toolTurnStarted(),
+		toolItemNotice(methodItemStarted, commandItem("call-5", "inProgress", "go test ./...", nil)),
+		toolItemNotice(methodItemCompleted, commandItem("call-5", "completed", "go test ./...", 0)),
+		toolTurnCompleted(),
+	)
+	if done := mustToolCall(t, events[1]); done.Command != "" {
+		t.Fatalf("finished command = %q, want none", done.Command)
+	}
+}
+
 func TestSuccessfulCommandEndsItsCallAsSucceeded(t *testing.T) {
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
