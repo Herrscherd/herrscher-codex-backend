@@ -107,11 +107,12 @@ start is bare, and its finish emits nothing. A start made while 256 calls are
 open is bare too, and its id is seen, so it stays bare for the rest of the turn
 even after a slot frees. Once 4096 ids are seen, every new start is bare. The
 first start refused by each bound in a turn logs one warning, and a turn retried
-after a reset is a new turn. An id longer than 256 bytes never opens a call: its
-start is bare and its finish emits nothing. A finish is emitted only for an open
-id, and it closes that id: it frees one of the 256 slots, but the id stays seen
-for the rest of the turn. A repeated or unknown finish emits nothing. A call
-still open when the turn ends keeps its start and never gets a finish.
+after a reset is a new turn. An id longer than 256 bytes never opens a call, and
+neither does a tool name that is empty or longer than 256 bytes: the start is
+bare and the finish emits nothing. A finish is emitted only for an open id, and
+it closes that id: it frees one of the 256 slots, but the id stays seen for the
+rest of the turn. A repeated or unknown finish emits nothing. A call still open
+when the turn ends keeps its start and never gets a finish.
 
 Compaction items follow the same rule, but only inside a compaction operation:
 a `contextCompaction` item in a normal turn is silent. A compaction's finish is
