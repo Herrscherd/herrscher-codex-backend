@@ -15,7 +15,7 @@ func (c *turnCollector) startCommand(item threadItem) {
 	if item.command == "" {
 		return
 	}
-	c.emitToolStart(item, toolCommand, item.command)
+	c.emitToolStart(item, toolCommand, item.command, item.command)
 }
 
 func (c *turnCollector) finishCommand(item threadItem) {
@@ -52,10 +52,10 @@ func nonZeroExit(item threadItem) (string, bool) {
 	return "exit code " + strconv.Itoa(item.exitCode), true
 }
 
-func (c *turnCollector) emitToolStart(item threadItem, tool, detail string) {
+func (c *turnCollector) emitToolStart(item threadItem, tool, detail, command string) {
 	event := contracts.BackendEvent{Kind: contracts.BackendKindTool, Tool: tool, Detail: detail}
 	if c.calls.Begin(item.id, tool) {
-		event.ToolCall = &contracts.ToolCall{ID: item.id, Tool: tool, Detail: detail, State: contracts.ToolCallStarted}
+		event.ToolCall = &contracts.ToolCall{ID: item.id, Tool: tool, Detail: detail, Command: command, State: contracts.ToolCallStarted}
 	}
 	c.emit(event)
 }
