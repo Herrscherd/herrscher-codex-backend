@@ -14,6 +14,12 @@ func TestBackendDeclarationIsValid(t *testing.T) {
 	}
 }
 
+func TestDeclarationNamesTheChatGPTLoginIssuer(t *testing.T) {
+	if got := backendDeclaration().Login.Issuer; got != "ChatGPT" {
+		t.Fatalf("Login.Issuer = %q, want ChatGPT", got)
+	}
+}
+
 func TestGatewayRoutePointsHomeAndTokenAtTheSession(t *testing.T) {
 	preparation, err := gatewayRoute{}.PrepareGateway(context.Background(), contracts.GatewayRoute{
 		BaseURL:    "https://gw.example/openai",
