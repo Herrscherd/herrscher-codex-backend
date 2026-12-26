@@ -13,6 +13,7 @@ import (
 
 const fakeCodexScript = `#!/bin/sh
 here=$(dirname "$0")
+if [ "$1" = --version ]; then cat "$here/version"; exit 0; fi
 printf '%s|CODEX_HOME=%s\n' "$*" "$CODEX_HOME" >> "$here/calls"
 case "$1" in
 login)
@@ -48,6 +49,7 @@ func installFakeCodex(tb testing.TB) fakeCodex {
 	fake.write(tb, "login.exit", "0")
 	fake.write(tb, "exec.exit", "0")
 	fake.write(tb, "exec.jsonl", "")
+	fake.write(tb, "version", "codex-cli 0.9.1\n")
 	fake.write(tb, "ratelimits.json", `{"id":1,"result":{"rateLimits":{}}}`)
 	return fake
 }
