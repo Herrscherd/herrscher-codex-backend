@@ -7,7 +7,7 @@ toolchain go1.27.5
 require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/Herrscherd/herrscher-backend-kit v0.3.0
-	github.com/Herrscherd/herrscher-contracts v0.138.0
+	github.com/Herrscherd/herrscher-contracts v0.139.0
 )
 
 require (

@@ -16,6 +16,7 @@ const (
 	usageGlyph        = "◎"
 	usageTone         = 0x8fb4ff
 	usageOrder        = 1
+	loginIssuer       = "ChatGPT"
 
 	openAIBaseURL = "https://api.openai.com"
 )
@@ -25,6 +26,7 @@ func backendDeclaration() *contracts.BackendDeclaration {
 		Login: contracts.LoginDeclaration{
 			Command: []string{codexName, "login"},
 			Form:    contracts.LoginBrowser,
+			Issuer:  loginIssuer,
 		},
 		Status:  []string{codexName, "login", "status"},
 		Install: []string{"npm", "install", "-g", "@openai/codex"},
