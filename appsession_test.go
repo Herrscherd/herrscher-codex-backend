@@ -42,7 +42,7 @@ func TestRequestShapes(t *testing.T) {
 		{
 			name:    "a resumed thread",
 			message: threadStartRequest(2, "gpt-5.4", "/work", "thread-1"),
-			want:    `{"id":2,"method":"thread/resume","params":{"threadId":"thread-1"}}`,
+			want:    `{"id":2,"method":"thread/resume","params":{"threadId":"thread-1","excludeTurns":true}}`,
 		},
 		{
 			name:    "a turn",

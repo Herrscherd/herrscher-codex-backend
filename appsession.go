@@ -59,7 +59,7 @@ func initializeRequest(requestID int) rpcRequest {
 
 func threadStartRequest(requestID int, model, dir, resume string) rpcRequest {
 	if resume != "" {
-		return rpcRequest{ID: requestID, Method: methodThreadResume, Params: threadParams{ThreadID: resume}}
+		return rpcRequest{ID: requestID, Method: methodThreadResume, Params: threadResumeParams{ThreadID: resume, ExcludeTurns: true}}
 	}
 	return rpcRequest{ID: requestID, Method: methodThreadStart, Params: threadStartParams{Model: model, Cwd: dir}}
 }
@@ -89,7 +89,7 @@ func (s *appSession) write(msg any) error {
 
 func (s *appSession) waitResponse(requestID int) (serverMessage, error) {
 	for {
-		line, err := s.out.ReadBytes('\n')
+		line, err := readLine(s.out)
 		if len(line) > 0 {
 			if msg, parseErr := parseServerMessage(line); parseErr == nil && msg.answers(requestID) {
 				return msg, msg.refusal()
