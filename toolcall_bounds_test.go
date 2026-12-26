@@ -4,16 +4,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Herrscherd/herrscher-backend-kit/toolcall"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
 func TestOpenCallsAreBoundedPerTurn(t *testing.T) {
 	var messages []map[string]any
 	messages = append(messages, toolTurnStarted())
-	for index := 1; index <= maxOpenCalls+1; index++ {
+	for index := 1; index <= toolcall.MaxOpen+1; index++ {
 		messages = append(messages, toolItemNotice(methodItemStarted, commandItem(numberedCallID(index), "inProgress", "step", nil)))
 	}
-	for index := 1; index <= maxOpenCalls+1; index++ {
+	for index := 1; index <= toolcall.MaxOpen+1; index++ {
 		messages = append(messages, toolItemNotice(methodItemCompleted, commandItem(numberedCallID(index), "completed", "step", 0)))
 	}
 	messages = append(messages, toolTurnCompleted())
@@ -21,14 +22,14 @@ func TestOpenCallsAreBoundedPerTurn(t *testing.T) {
 
 	starts := startedIDs(events)
 	finishes := finishedIDs(t, events)
-	if len(starts) != maxOpenCalls || starts[0] != numberedCallID(1) || starts[maxOpenCalls-1] != numberedCallID(maxOpenCalls) {
-		t.Fatalf("started calls = %d, want the first %d only", len(starts), maxOpenCalls)
+	if len(starts) != toolcall.MaxOpen || starts[0] != numberedCallID(1) || starts[toolcall.MaxOpen-1] != numberedCallID(toolcall.MaxOpen) {
+		t.Fatalf("started calls = %d, want the first %d only", len(starts), toolcall.MaxOpen)
 	}
-	if len(finishes) != maxOpenCalls || finishes[maxOpenCalls-1] != numberedCallID(maxOpenCalls) {
-		t.Fatalf("finished calls = %d, want the %d tracked calls only", len(finishes), maxOpenCalls)
+	if len(finishes) != toolcall.MaxOpen || finishes[toolcall.MaxOpen-1] != numberedCallID(toolcall.MaxOpen) {
+		t.Fatalf("finished calls = %d, want the %d tracked calls only", len(finishes), toolcall.MaxOpen)
 	}
 	for _, id := range finishes {
-		if id == numberedCallID(maxOpenCalls+1) {
+		if id == numberedCallID(toolcall.MaxOpen+1) {
 			t.Fatalf("call %s was finished although it never started as a call", id)
 		}
 	}
@@ -36,31 +37,31 @@ func TestOpenCallsAreBoundedPerTurn(t *testing.T) {
 
 func TestClosedCallFreesItsOpenSlot(t *testing.T) {
 	messages := []map[string]any{toolTurnStarted()}
-	for index := 1; index <= maxOpenCalls; index++ {
+	for index := 1; index <= toolcall.MaxOpen; index++ {
 		messages = append(messages, toolItemNotice(methodItemStarted, commandItem(numberedCallID(index), "inProgress", "step", nil)))
 	}
 	messages = append(messages,
 		toolItemNotice(methodItemCompleted, commandItem(numberedCallID(1), "completed", "step", 0)),
-		toolItemNotice(methodItemStarted, commandItem(numberedCallID(maxOpenCalls+1), "inProgress", "step", nil)),
-		toolItemNotice(methodItemCompleted, commandItem(numberedCallID(maxOpenCalls+1), "completed", "step", 0)),
+		toolItemNotice(methodItemStarted, commandItem(numberedCallID(toolcall.MaxOpen+1), "inProgress", "step", nil)),
+		toolItemNotice(methodItemCompleted, commandItem(numberedCallID(toolcall.MaxOpen+1), "completed", "step", 0)),
 		toolTurnCompleted(),
 	)
 	events := runToolTurn(t, turnScope{threadID: toolTestThread}, messages...)
 
 	starts := startedIDs(events)
 	finishes := finishedIDs(t, events)
-	if len(starts) != maxOpenCalls+1 || starts[maxOpenCalls] != numberedCallID(maxOpenCalls+1) {
+	if len(starts) != toolcall.MaxOpen+1 || starts[toolcall.MaxOpen] != numberedCallID(toolcall.MaxOpen+1) {
 		t.Fatalf("started calls = %d, want the start that follows a closed call to start", len(starts))
 	}
-	if len(finishes) != 2 || finishes[0] != numberedCallID(1) || finishes[1] != numberedCallID(maxOpenCalls+1) {
-		t.Fatalf("finished calls = %v, want calls 1 and %d", finishes, maxOpenCalls+1)
+	if len(finishes) != 2 || finishes[0] != numberedCallID(1) || finishes[1] != numberedCallID(toolcall.MaxOpen+1) {
+		t.Fatalf("finished calls = %v, want calls 1 and %d", finishes, toolcall.MaxOpen+1)
 	}
 }
 
 func TestStartRefusedByTheOpenBoundStaysBareAfterASlotFrees(t *testing.T) {
-	refused := numberedCallID(maxOpenCalls + 1)
+	refused := numberedCallID(toolcall.MaxOpen + 1)
 	messages := []map[string]any{toolTurnStarted()}
-	for index := 1; index <= maxOpenCalls; index++ {
+	for index := 1; index <= toolcall.MaxOpen; index++ {
 		messages = append(messages, toolItemNotice(methodItemStarted, commandItem(numberedCallID(index), "inProgress", "step", nil)))
 	}
 	messages = append(messages,
@@ -97,7 +98,7 @@ func bareToolStarts(events []contracts.BackendEvent) []contracts.BackendEvent {
 
 func TestSeenCallsAreBoundedPerTurn(t *testing.T) {
 	messages := []map[string]any{toolTurnStarted()}
-	for index := 1; index <= maxSeenCalls+1; index++ {
+	for index := 1; index <= toolcall.MaxSeen+1; index++ {
 		id := numberedCallID(index)
 		messages = append(messages,
 			toolItemNotice(methodItemStarted, commandItem(id, "inProgress", "step", nil)),
@@ -109,24 +110,24 @@ func TestSeenCallsAreBoundedPerTurn(t *testing.T) {
 
 	starts := startedIDs(events)
 	finishes := finishedIDs(t, events)
-	if len(starts) != maxSeenCalls || starts[maxSeenCalls-1] != numberedCallID(maxSeenCalls) {
-		t.Fatalf("started calls = %d, want the first %d only", len(starts), maxSeenCalls)
+	if len(starts) != toolcall.MaxSeen || starts[toolcall.MaxSeen-1] != numberedCallID(toolcall.MaxSeen) {
+		t.Fatalf("started calls = %d, want the first %d only", len(starts), toolcall.MaxSeen)
 	}
-	if len(finishes) != maxSeenCalls || finishes[maxSeenCalls-1] != numberedCallID(maxSeenCalls) {
-		t.Fatalf("finished calls = %d, want the %d started calls only", len(finishes), maxSeenCalls)
+	if len(finishes) != toolcall.MaxSeen || finishes[toolcall.MaxSeen-1] != numberedCallID(toolcall.MaxSeen) {
+		t.Fatalf("finished calls = %d, want the %d started calls only", len(finishes), toolcall.MaxSeen)
 	}
 }
 
 func TestEachBoundWarnsOncePerTurn(t *testing.T) {
 	logs := captureLog(t)
 	messages := []map[string]any{toolTurnStarted()}
-	for index := 1; index <= maxOpenCalls+2; index++ {
+	for index := 1; index <= toolcall.MaxOpen+2; index++ {
 		messages = append(messages, toolItemNotice(methodItemStarted, commandItem(numberedCallID(index), "inProgress", "step", nil)))
 	}
-	for index := 1; index <= maxOpenCalls+2; index++ {
+	for index := 1; index <= toolcall.MaxOpen+2; index++ {
 		messages = append(messages, toolItemNotice(methodItemCompleted, commandItem(numberedCallID(index), "completed", "step", 0)))
 	}
-	for index := maxOpenCalls + 3; index <= maxSeenCalls+2; index++ {
+	for index := toolcall.MaxOpen + 3; index <= toolcall.MaxSeen+2; index++ {
 		id := numberedCallID(index)
 		messages = append(messages,
 			toolItemNotice(methodItemStarted, commandItem(id, "inProgress", "step", nil)),
@@ -152,7 +153,7 @@ func TestEachBoundWarnsOncePerTurn(t *testing.T) {
 }
 
 func TestCallIDBeyondTheLengthBoundNeverOpensACall(t *testing.T) {
-	longID := strings.Repeat("x", maxCallIDBytes+1)
+	longID := strings.Repeat("x", toolcall.MaxIDBytes+1)
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
 		toolItemNotice(methodItemStarted, commandItem(longID, "inProgress", "make", nil)),
@@ -161,7 +162,7 @@ func TestCallIDBeyondTheLengthBoundNeverOpensACall(t *testing.T) {
 	)
 
 	if starts, finishes := startedIDs(events), finishedIDs(t, events); len(starts) != 0 || len(finishes) != 0 {
-		t.Fatalf("started = %d, finished = %d, want no call for an id over %d bytes", len(starts), len(finishes), maxCallIDBytes)
+		t.Fatalf("started = %d, finished = %d, want no call for an id over %d bytes", len(starts), len(finishes), toolcall.MaxIDBytes)
 	}
 	if bare := bareToolStarts(events); len(bare) != 1 || bare[0].Detail != "make" {
 		t.Fatalf("bare starts = %+v, want the start as a bare tool event", bare)
@@ -169,7 +170,7 @@ func TestCallIDBeyondTheLengthBoundNeverOpensACall(t *testing.T) {
 }
 
 func TestCallIDAtTheLengthBoundOpensACall(t *testing.T) {
-	boundID := strings.Repeat("x", maxCallIDBytes)
+	boundID := strings.Repeat("x", toolcall.MaxIDBytes)
 	events := runToolTurn(t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
 		toolItemNotice(methodItemStarted, commandItem(boundID, "inProgress", "make", nil)),
@@ -178,6 +179,6 @@ func TestCallIDAtTheLengthBoundOpensACall(t *testing.T) {
 	)
 
 	if finishes := finishedIDs(t, events); len(finishes) != 1 || finishes[0] != boundID {
-		t.Fatalf("finished calls = %d, want the call whose id is exactly %d bytes", len(finishes), maxCallIDBytes)
+		t.Fatalf("finished calls = %d, want the call whose id is exactly %d bytes", len(finishes), toolcall.MaxIDBytes)
 	}
 }

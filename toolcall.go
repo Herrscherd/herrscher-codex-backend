@@ -1,7 +1,6 @@
 package codex
 
 import (
-	"log/slog"
 	"strconv"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
@@ -10,65 +9,7 @@ import (
 const (
 	reasonCommandFailed   = "command failed"
 	reasonCommandDeclined = "command declined"
-	maxOpenCalls          = 256
-	maxSeenCalls          = 4096
-	maxCallIDBytes        = 256
 )
-
-type callTracker struct {
-	open      map[string]struct{}
-	seen      map[string]struct{}
-	openBound boundReport
-	seenBound boundReport
-}
-
-type boundReport struct {
-	name     string
-	limit    int
-	reported bool
-}
-
-func (t *callTracker) begin(callID string) bool {
-	if len(callID) > maxCallIDBytes {
-		return false
-	}
-	if _, known := t.seen[callID]; known {
-		return false
-	}
-	if len(t.seen) >= maxSeenCalls {
-		t.seenBound.warnOnce()
-		return false
-	}
-	if t.seen == nil {
-		t.open = make(map[string]struct{})
-		t.seen = make(map[string]struct{})
-		t.openBound = boundReport{name: "max_open", limit: maxOpenCalls}
-		t.seenBound = boundReport{name: "max_seen", limit: maxSeenCalls}
-	}
-	t.seen[callID] = struct{}{}
-	if len(t.open) >= maxOpenCalls {
-		t.openBound.warnOnce()
-		return false
-	}
-	t.open[callID] = struct{}{}
-	return true
-}
-
-func (b *boundReport) warnOnce() {
-	if b.reported {
-		return
-	}
-	b.reported = true
-	slog.Warn("tool calls reach a bound of the turn, later starts carry no lifecycle", "bound", b.name, "limit", b.limit)
-}
-
-func (t *callTracker) end(callID string) bool {
-	if _, open := t.open[callID]; !open {
-		return false
-	}
-	delete(t.open, callID)
-	return true
-}
 
 func (c *turnCollector) startCommand(item threadItem) {
 	if item.command == "" {
@@ -113,14 +54,14 @@ func nonZeroExit(item threadItem) (string, bool) {
 
 func (c *turnCollector) emitToolStart(item threadItem, tool, detail string) {
 	event := contracts.BackendEvent{Kind: contracts.BackendKindTool, Tool: tool, Detail: detail}
-	if item.id != "" && c.calls.begin(item.id) {
+	if c.calls.Begin(item.id, tool) {
 		event.ToolCall = &contracts.ToolCall{ID: item.id, Tool: tool, Detail: detail, State: contracts.ToolCallStarted}
 	}
 	c.emit(event)
 }
 
 func (c *turnCollector) emitToolDone(item threadItem, tool string, state contracts.ToolCallState, reason string) {
-	if item.id == "" || !c.calls.end(item.id) {
+	if _, isOpen := c.calls.Finish(item.id); !isOpen {
 		return
 	}
 	c.emit(contracts.BackendEvent{

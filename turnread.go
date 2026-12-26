@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/Herrscherd/herrscher-backend-kit/toolcall"
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
@@ -32,7 +33,7 @@ type turnCollector struct {
 	result         turnResult
 	deltas         strings.Builder
 	observed       bool
-	calls          callTracker
+	calls          toolcall.Tracker
 	pathsByItem    map[string][]string
 }
 
