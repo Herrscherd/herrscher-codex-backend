@@ -1,7 +1,5 @@
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
-github.com/Herrscherd/herrscher-backend-kit v0.1.1-0.20261225225706-5fcf89d065f5 h1:421DlFcqMH6vAL1Ozx2gTrjJDFL4gIaq9v9LW+QLFYI=
-github.com/Herrscherd/herrscher-backend-kit v0.1.1-0.20261225225706-5fcf89d065f5/go.mod h1:D7gLOTzHVLBih1cFIggALN7yFdPMEtBAdXgPHnTRofI=
 github.com/Herrscherd/herrscher-backend-kit v0.1.1-0.20261225230143-e775cc098f50 h1:+rFpLlAEgzBLl+c5aSaIAp/TQ1FRX27mdngtbVO2eqY=
 github.com/Herrscherd/herrscher-backend-kit v0.1.1-0.20261225230143-e775cc098f50/go.mod h1:D7gLOTzHVLBih1cFIggALN7yFdPMEtBAdXgPHnTRofI=
 github.com/Herrscherd/herrscher-contracts v0.129.0 h1:OCb+jg8s55rkSOLHFhQu6NpqU15eNXlBJ5e+d9bIhpE=
