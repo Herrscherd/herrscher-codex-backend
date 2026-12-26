@@ -43,9 +43,9 @@ func TestRecordedTurnReportsItsCommandsAndItsAnswer(t *testing.T) {
 	}
 	const refused = "/usr/bin/zsh -lc 'touch probe.txt'"
 	want := []contracts.BackendEvent{
-		{Kind: contracts.BackendKindTool, Tool: toolCommand, Detail: "/usr/bin/zsh -lc false", ToolCall: &contracts.ToolCall{ID: "item-1", Tool: toolCommand, Detail: "/usr/bin/zsh -lc false", State: contracts.ToolCallStarted}},
+		{Kind: contracts.BackendKindTool, Tool: toolCommand, Detail: "/usr/bin/zsh -lc false", ToolCall: &contracts.ToolCall{ID: "item-1", Tool: toolCommand, Detail: "/usr/bin/zsh -lc false", Command: "/usr/bin/zsh -lc false", State: contracts.ToolCallStarted}},
 		{Kind: contracts.BackendKindToolDone, ToolCall: &contracts.ToolCall{ID: "item-1", Tool: toolCommand, State: contracts.ToolCallFailed, Error: "exit code 1"}},
-		{Kind: contracts.BackendKindTool, Tool: toolCommand, Detail: refused, ToolCall: &contracts.ToolCall{ID: "item-2", Tool: toolCommand, Detail: refused, State: contracts.ToolCallStarted}},
+		{Kind: contracts.BackendKindTool, Tool: toolCommand, Detail: refused, ToolCall: &contracts.ToolCall{ID: "item-2", Tool: toolCommand, Detail: refused, Command: refused, State: contracts.ToolCallStarted}},
 		{Kind: contracts.BackendKindToolDone, ToolCall: &contracts.ToolCall{ID: "item-2", Tool: toolCommand, State: contracts.ToolCallFailed, Error: "exit code 1"}},
 		{Kind: eventText, Detail: "done"},
 		{Kind: eventResult},
