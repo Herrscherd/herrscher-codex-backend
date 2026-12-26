@@ -8,9 +8,10 @@ import (
 
 func registeredCodexPlugin(t *testing.T) contracts.Plugin {
 	t.Helper()
-	for _, plugin := range contracts.Default.Plugins() {
-		if plugin.Manifest.Kind == codexName {
-			return plugin
+	plugins := contracts.Default.Plugins()
+	for index := range plugins {
+		if plugins[index].Manifest.Kind == codexName {
+			return plugins[index]
 		}
 	}
 	t.Fatalf("the codex plugin is not registered")
@@ -37,7 +38,8 @@ func TestCodexManifestAndCatalogPassTheContractChecks(t *testing.T) {
 
 func TestCodexModelsCarryNoInventedText(t *testing.T) {
 	specs := specsFromCodex([]codexModel{{Model: "gpt-5.5", DisplayName: "GPT-5.5"}, {Model: "gpt-5.5-codex-mini", DisplayName: "Mini"}})
-	for _, spec := range specs {
+	for index := range specs {
+		spec := specs[index]
 		if spec.Description != "" || spec.Role != "" {
 			t.Fatalf("%s: description %q, role %q; want none", spec.ID, spec.Description, spec.Role)
 		}
