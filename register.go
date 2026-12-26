@@ -15,6 +15,8 @@ func init() {
 			Logo:        "codex",
 			Category:    contracts.CategoryBackend,
 			Status:      contracts.StatusLive,
+			Maker:       "OpenAI",
+			Access:      contracts.AccessBoth,
 			Config: []contracts.Setting{
 				{Key: "cmd", Env: "CODEX_CMD", Help: "base command to run the agent", Default: codexName},
 				{Key: "model", Env: "CODEX_MODEL", Help: "model override"},
