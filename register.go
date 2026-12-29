@@ -5,10 +5,12 @@ import (
 
 	"github.com/Herrscherd/herrscher-backend-kit/assets"
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 func init() {
-	contracts.Register(contracts.Plugin{
+	plugin.Register(plugin.Plugin{
 		Manifest: contracts.Manifest{
 			Kind:        codexName,
 			DisplayName: "Codex",
@@ -36,7 +38,7 @@ func init() {
 		Discover:    discover,
 		Probe:       probe,
 		Limits:      readLimits,
-		Backend: func(ctx context.Context, cfg contracts.PluginConfig) (contracts.Backend, error) {
+		Backend: func(ctx context.Context, cfg contracts.PluginConfig) (backend.Backend, error) {
 			compactTimeout, err := parseCompactTimeout(cfg.Get("compactTimeout"))
 			if err != nil {
 				return nil, err
@@ -49,7 +51,7 @@ func init() {
 				Effort:         cfg.Get("effort"),
 				Dir:            cfg.Get("dir"),
 				ResumeID:       cfg.Get("resume"),
-				Env:            contracts.ParseEnvSetting(cfg.Get("env")),
+				Env:            backend.ParseEnvSetting(cfg.Get("env")),
 				CompactTimeout: compactTimeout,
 			})
 		},

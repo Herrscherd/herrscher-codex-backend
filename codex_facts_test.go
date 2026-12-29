@@ -4,18 +4,19 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
-func registeredCodexPlugin(t *testing.T) contracts.Plugin {
+func registeredCodexPlugin(t *testing.T) plugin.Plugin {
 	t.Helper()
-	plugins := contracts.Default.Plugins()
+	plugins := plugin.Default.Plugins()
 	for index := range plugins {
 		if plugins[index].Manifest.Kind == codexName {
 			return plugins[index]
 		}
 	}
 	t.Fatalf("the codex plugin is not registered")
-	return contracts.Plugin{}
+	return plugin.Plugin{}
 }
 
 func TestCodexManifestDeclaresItsMakerAndAccess(t *testing.T) {
@@ -26,12 +27,12 @@ func TestCodexManifestDeclaresItsMakerAndAccess(t *testing.T) {
 }
 
 func TestCodexManifestAndCatalogPassTheContractChecks(t *testing.T) {
-	plugin := registeredCodexPlugin(t)
-	if err := contracts.ValidateManifestFacts(plugin.Manifest); err != nil {
+	declared := registeredCodexPlugin(t)
+	if err := contracts.ValidateManifestFacts(declared.Manifest); err != nil {
 		t.Fatalf("manifest refused: %v", err)
 	}
 	specs := specsFromCodex([]codexModel{{Model: "gpt-5.5", DisplayName: "GPT-5.5"}})
-	if err := contracts.ValidateModelTexts(plugin.Catalog, specs); err != nil {
+	if err := plugin.ValidateModelTexts(declared.Catalog, specs); err != nil {
 		t.Fatalf("model texts refused by the real catalog: %v", err)
 	}
 }

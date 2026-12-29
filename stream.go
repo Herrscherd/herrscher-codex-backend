@@ -10,6 +10,7 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 type streamResponder struct {
@@ -52,7 +53,7 @@ func (r *streamResponder) abandonUnsettled(err error) error {
 	return err
 }
 
-func (r *streamResponder) Respond(ctx context.Context, prompt contracts.Prompt, onEvent func(contracts.BackendEvent)) (string, error) {
+func (r *streamResponder) Respond(ctx context.Context, prompt contracts.Prompt, onEvent func(backend.Event)) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.sess == nil {
@@ -125,9 +126,9 @@ func (r *streamResponder) open(ctx context.Context, resume string) error {
 	return nil
 }
 
-func (r *streamResponder) reopen(ctx context.Context, content string, onEvent func(contracts.BackendEvent)) (turnResult, error) {
+func (r *streamResponder) reopen(ctx context.Context, content string, onEvent func(backend.Event)) (turnResult, error) {
 	if onEvent != nil {
-		onEvent(contracts.BackendEvent{Kind: "reset"})
+		onEvent(backend.Event{Kind: "reset"})
 	}
 	resume := r.sess.threadID
 	if closeErr := r.sess.Close(); closeErr != nil {

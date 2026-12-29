@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 func TestBackendDeclarationIsValid(t *testing.T) {
@@ -21,7 +21,7 @@ func TestDeclarationNamesTheChatGPTLoginIssuer(t *testing.T) {
 }
 
 func TestGatewayRoutePointsHomeAndTokenAtTheSession(t *testing.T) {
-	preparation, err := gatewayRoute{}.PrepareGateway(context.Background(), contracts.GatewayRoute{
+	preparation, err := gatewayRoute{}.PrepareGateway(context.Background(), backend.GatewayRoute{
 		BaseURL:    "https://gw.example/openai",
 		Token:      "session-token",
 		SessionDir: "/sessions/one",
@@ -42,7 +42,7 @@ func TestGatewayRoutePointsHomeAndTokenAtTheSession(t *testing.T) {
 
 func TestDeclarationRoutesProviderKeysThroughTheOpenAIPool(t *testing.T) {
 	gateway := backendDeclaration().Gateway
-	if gateway.Provider != openAIProvider || gateway.BaseURLSuffix != openAIPathSuffix || gateway.Auth != contracts.GatewayAuthBearer {
+	if gateway.Provider != openAIProvider || gateway.BaseURLSuffix != openAIPathSuffix || gateway.Auth != backend.GatewayAuthBearer {
 		t.Fatalf("gateway = %+v, want the openai pool under %s with bearer auth", gateway, openAIPathSuffix)
 	}
 	if usage := backendDeclaration().Usage; usage.Name != usageName || usage.Tone != usageTone {

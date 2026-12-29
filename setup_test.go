@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/Herrscherd/herrscher-backend-kit/assets"
-	contracts "github.com/Herrscherd/herrscher-contracts"
 	"github.com/Herrscherd/herrscher-contracts/i18n/i18ntest"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 type setupShell struct {
@@ -27,14 +27,14 @@ func (s *setupShell) command(_ context.Context, stdin string, argv ...string) ([
 }
 
 func TestTheRegisteredSetupIsValid(t *testing.T) {
-	plugins := contracts.Default.Plugins()
+	plugins := plugin.Default.Plugins()
 	found := false
 	for index := range plugins {
 		if plugins[index].Manifest.Kind != codexName {
 			continue
 		}
 		found = plugins[index].Setup != nil
-		if err := contracts.ValidateSetup(&plugins[index]); err != nil {
+		if err := plugin.ValidateSetup(&plugins[index]); err != nil {
 			t.Fatalf("ValidateSetup = %v, want nil", err)
 		}
 	}
@@ -47,17 +47,17 @@ func TestTheRegisteredSetupIsValid(t *testing.T) {
 func TestSetupLoginReadsTheAccountOfTheCLI(t *testing.T) {
 	cases := map[string]struct {
 		shell setupShell
-		state contracts.SetupState
+		state plugin.SetupState
 		name  string
 	}{
-		"account":    {setupShell{reply: "Logged in using ChatGPT\n"}, contracts.SetupSignedIn, "ChatGPT"},
-		"key":        {setupShell{reply: "Logged in using an API key - sk-***\n"}, contracts.SetupSignedIn, "an API key"},
-		"signed out": {setupShell{reply: "Not logged in\n", err: errors.New("exit status 1")}, contracts.SetupSignedOut, ""},
-		"no CLI":     {setupShell{err: &exec.Error{Name: codexName, Err: exec.ErrNotFound}}, contracts.SetupCommandMissing, codexName},
+		"account":    {setupShell{reply: "Logged in using ChatGPT\n"}, plugin.SetupSignedIn, "ChatGPT"},
+		"key":        {setupShell{reply: "Logged in using an API key - sk-***\n"}, plugin.SetupSignedIn, "an API key"},
+		"signed out": {setupShell{reply: "Not logged in\n", err: errors.New("exit status 1")}, plugin.SetupSignedOut, ""},
+		"no CLI":     {setupShell{err: &exec.Error{Name: codexName, Err: exec.ErrNotFound}}, plugin.SetupCommandMissing, codexName},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			got := checkSetupLogin(t.Context(), contracts.SetupProbe{Command: tc.shell.command})
+			got := checkSetupLogin(t.Context(), plugin.SetupProbe{Command: tc.shell.command})
 			if got.State != tc.state || got.Name != tc.name || !slices.Equal(tc.shell.calls, []string{"codex login status"}) {
 				t.Fatalf("check = %+v after %q, want state %d and name %q", got, tc.shell.calls, tc.state, tc.name)
 			}
@@ -67,8 +67,8 @@ func TestSetupLoginReadsTheAccountOfTheCLI(t *testing.T) {
 
 func TestSetupKeyGoesToTheCLIOnStdinAndIsNeverSaved(t *testing.T) {
 	shell := setupShell{reply: "Logged in using an API key - sk-***\n"}
-	probe := contracts.SetupProbe{Values: map[string]string{setupFieldKey: "sk-proj-secret"}, Command: shell.command}
-	if got := signInWithSetupKey(t.Context(), probe); got.State != contracts.SetupSignedIn {
+	probe := plugin.SetupProbe{Values: map[string]string{setupFieldKey: "sk-proj-secret"}, Command: shell.command}
+	if got := signInWithSetupKey(t.Context(), probe); got.State != plugin.SetupSignedIn {
 		t.Fatalf("check = %+v, want signed in", got)
 	}
 	if !slices.Equal(shell.calls, []string{"codex login --with-api-key", "codex login status"}) || shell.stdin[0] != "sk-proj-secret\n" {
@@ -78,7 +78,7 @@ func TestSetupKeyGoesToTheCLIOnStdinAndIsNeverSaved(t *testing.T) {
 		t.Fatalf("field = %+v, want a secret the host never saves", field)
 	}
 	unused := setupShell{}
-	if got := signInWithSetupKey(t.Context(), contracts.SetupProbe{Command: unused.command}); got.State != contracts.SetupKeyEmpty || len(unused.calls) != 0 {
+	if got := signInWithSetupKey(t.Context(), plugin.SetupProbe{Command: unused.command}); got.State != plugin.SetupKeyEmpty || len(unused.calls) != 0 {
 		t.Fatalf("check = %+v after %q, want the empty key refused", got, unused.calls)
 	}
 }

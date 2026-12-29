@@ -7,7 +7,8 @@ import (
 	"os/exec"
 	"strings"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 const (
@@ -23,53 +24,53 @@ const (
 //go:embed setup
 var setupFiles embed.FS
 
-func setupDeclaration() *contracts.SetupDeclaration {
-	return &contracts.SetupDeclaration{
+func setupDeclaration() *plugin.SetupDeclaration {
+	return &plugin.SetupDeclaration{
 		Module: "github.com/Herrscherd/herrscher-codex-backend",
 		About:  setupKeyPrefix + "about",
 		Order:  1,
 		Trial:  func(prompt string) []string { return []string{codexName, "exec", "--skip-git-repo-check", prompt} },
-		Screen: &contracts.SetupScreen{
+		Screen: &plugin.SetupScreen{
 			Title: setupKeyPrefix + "question",
-			Modes: []contracts.SetupMode{
+			Modes: []plugin.SetupMode{
 				{
-					Form:  contracts.LoginBrowser,
+					Form:  backend.LoginBrowser,
 					Label: setupKeyPrefix + "account",
 					Hint:  setupKeyPrefix + "account_hint",
-					Check: contracts.SetupCheck{Background: true, Run: checkSetupLogin},
+					Check: plugin.SetupCheck{Background: true, Run: checkSetupLogin},
 				},
 				{
-					Form:   contracts.LoginKey,
-					Fields: []contracts.SetupField{{Key: setupFieldKey, Hint: setupKeyPrefix + "key_hint", Secret: true}},
-					Check:  contracts.SetupCheck{Reads: []string{setupFieldKey}, Run: signInWithSetupKey},
+					Form:   backend.LoginKey,
+					Fields: []plugin.SetupField{{Key: setupFieldKey, Hint: setupKeyPrefix + "key_hint", Secret: true}},
+					Check:  plugin.SetupCheck{Reads: []string{setupFieldKey}, Run: signInWithSetupKey},
 				},
 			},
 		},
 	}
 }
 
-func checkSetupLogin(ctx context.Context, probe contracts.SetupProbe) contracts.SetupResult {
+func checkSetupLogin(ctx context.Context, probe plugin.SetupProbe) plugin.SetupResult {
 	out, err := probe.Command(ctx, "", codexName, setupLoginVerb, setupStatusVerb)
 	if errors.Is(err, exec.ErrNotFound) {
-		return contracts.SetupResult{State: contracts.SetupCommandMissing, Name: codexName}
+		return plugin.SetupResult{State: plugin.SetupCommandMissing, Name: codexName}
 	}
 	status, _, _ := strings.Cut(string(out), "\n")
 	account, loggedIn := strings.CutPrefix(strings.TrimSpace(status), setupLoggedIn)
 	if err != nil || !loggedIn {
-		return contracts.SetupResult{State: contracts.SetupSignedOut}
+		return plugin.SetupResult{State: plugin.SetupSignedOut}
 	}
 	account = strings.TrimPrefix(strings.TrimSpace(account), setupUsing)
 	account, _, _ = strings.Cut(account, setupMaskedKey)
-	return contracts.SetupResult{State: contracts.SetupSignedIn, Name: account}
+	return plugin.SetupResult{State: plugin.SetupSignedIn, Name: account}
 }
 
-func signInWithSetupKey(ctx context.Context, probe contracts.SetupProbe) contracts.SetupResult {
+func signInWithSetupKey(ctx context.Context, probe plugin.SetupProbe) plugin.SetupResult {
 	key := probe.Values[setupFieldKey]
 	if strings.TrimSpace(key) == "" {
-		return contracts.SetupResult{State: contracts.SetupKeyEmpty}
+		return plugin.SetupResult{State: plugin.SetupKeyEmpty}
 	}
 	if _, err := probe.Command(ctx, key+"\n", codexName, setupLoginVerb, "--with-api-key"); errors.Is(err, exec.ErrNotFound) {
-		return contracts.SetupResult{State: contracts.SetupCommandMissing, Name: codexName}
+		return plugin.SetupResult{State: plugin.SetupCommandMissing, Name: codexName}
 	}
 	return checkSetupLogin(ctx, probe)
 }

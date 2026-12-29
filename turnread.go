@@ -10,6 +10,7 @@ import (
 
 	"github.com/Herrscherd/herrscher-backend-kit/toolcall"
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 type turnScope struct {
@@ -25,7 +26,7 @@ const (
 
 type turnCollector struct {
 	scope          turnScope
-	onEvent        func(contracts.BackendEvent)
+	onEvent        func(backend.Event)
 	warner         *approver
 	turnID         string
 	parked         []turnState
@@ -37,7 +38,7 @@ type turnCollector struct {
 	pathsByItem    map[string][]string
 }
 
-func readTurn(ctx context.Context, reader *bufio.Reader, scope turnScope, onEvent func(contracts.BackendEvent), approvals *approver, respondHoldingSendLock func(approvalReply) error) (turnResult, error) {
+func readTurn(ctx context.Context, reader *bufio.Reader, scope turnScope, onEvent func(backend.Event), approvals *approver, respondHoldingSendLock func(approvalReply) error) (turnResult, error) {
 	approvals = approvalsForTurn(ctx, approvals)
 	collector := &turnCollector{scope: scope, onEvent: onEvent, warner: warnerFor(approvals), pathsByItem: make(map[string][]string)}
 	result, err := collector.read(ctx, reader, approvals, respondHoldingSendLock)
@@ -279,7 +280,7 @@ func (c *turnCollector) appendDelta(delta string) {
 		return
 	}
 	_, _ = c.deltas.WriteString(delta)
-	c.emit(contracts.BackendEvent{Kind: eventText, Detail: delta})
+	c.emit(backend.Event{Kind: eventText, Detail: delta})
 }
 
 func (c *turnCollector) observeStarted(item threadItem) {
@@ -347,11 +348,11 @@ func (c *turnCollector) complete(turn turnState) {
 
 func (c *turnCollector) emitResult() {
 	if !c.scope.compaction {
-		c.emit(contracts.BackendEvent{Kind: eventResult, IsError: c.result.IsError})
+		c.emit(backend.Event{Kind: eventResult, IsError: c.result.IsError})
 	}
 }
 
-func (c *turnCollector) emit(event contracts.BackendEvent) {
+func (c *turnCollector) emit(event backend.Event) {
 	if c.onEvent != nil {
 		c.onEvent(event)
 	}

@@ -10,9 +10,10 @@ import (
 	"unicode/utf8"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
-var _ contracts.Compactor = (*streamResponder)(nil)
+var _ backend.Compactor = (*streamResponder)(nil)
 
 const (
 	compactionTool        = "compaction"
@@ -73,9 +74,9 @@ var (
 	errCompactionFailed          = errors.New("the compaction turn failed")
 )
 
-func (r *streamResponder) Compact(ctx context.Context, req contracts.CompactRequest, onEvent func(contracts.BackendEvent)) (contracts.CompactResult, error) {
+func (r *streamResponder) Compact(ctx context.Context, req backend.CompactRequest, onEvent func(backend.Event)) (backend.CompactResult, error) {
 	if strings.TrimSpace(req.Instruction) != "" {
-		return contracts.CompactResult{}, errCompactInstruction
+		return backend.CompactResult{}, errCompactInstruction
 	}
 	ctx, cancel := r.compactDeadline(ctx)
 	defer cancel()
@@ -83,22 +84,22 @@ func (r *streamResponder) Compact(ctx context.Context, req contracts.CompactRequ
 	defer r.mu.Unlock()
 	if r.sess == nil {
 		if r.resumeID == "" {
-			return contracts.CompactResult{}, errCompactNoThread
+			return backend.CompactResult{}, errCompactNoThread
 		}
 		if err := r.open(ctx, r.resumeID); err != nil {
-			return contracts.CompactResult{}, unavailable("reopening the thread", err)
+			return backend.CompactResult{}, unavailable("reopening the thread", err)
 		}
 	}
 	if err := r.relaunchForAsker(ctx); err != nil {
-		return contracts.CompactResult{}, err
+		return backend.CompactResult{}, err
 	}
 	if err := r.sess.Compact(ctx, onEvent); err != nil {
 		if !errors.Is(err, errCompactionRejected) && !errors.Is(err, errCompactionFailed) {
 			r.dropSession()
 		}
-		return contracts.CompactResult{}, unavailable("the compaction failed", err)
+		return backend.CompactResult{}, unavailable("the compaction failed", err)
 	}
-	return contracts.CompactResult{Note: compactNote, Notice: contracts.Notice{Code: contracts.CodeCompacted}}, nil
+	return backend.CompactResult{Note: compactNote, Notice: contracts.Notice{Code: contracts.CodeCompacted}}, nil
 }
 
 func parseCompactTimeout(raw string) (time.Duration, error) {
@@ -135,7 +136,7 @@ func compactStartRequest(requestID int, thread string) rpcRequest {
 	return rpcRequest{ID: requestID, Method: methodCompactStart, Params: threadParams{ThreadID: thread}}
 }
 
-func (s *appSession) Compact(ctx context.Context, onEvent func(contracts.BackendEvent)) error {
+func (s *appSession) Compact(ctx context.Context, onEvent func(backend.Event)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	select {

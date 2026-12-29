@@ -9,7 +9,9 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 	"github.com/Herrscherd/herrscher-contracts/i18n"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 func TestParseCompactTimeout(t *testing.T) {
@@ -45,7 +47,7 @@ func TestParseCompactTimeout(t *testing.T) {
 
 func resolveCodexSettings(t *testing.T, env map[string]string) contracts.PluginConfig {
 	t.Helper()
-	cfg, err := contracts.Resolve(backendPlugin(t).Manifest.Config, func(name string) string { return env[name] })
+	cfg, err := plugin.Resolve(backendPlugin(t).Manifest.Config, func(name string) string { return env[name] })
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
@@ -53,9 +55,9 @@ func resolveCodexSettings(t *testing.T, env map[string]string) contracts.PluginC
 }
 
 func TestCompactTimeoutFromTheEnvironmentReachesTheResponder(t *testing.T) {
-	plugin := backendPlugin(t)
+	declared := backendPlugin(t)
 	cfg := resolveCodexSettings(t, map[string]string{"CODEX_COMPACT_TIMEOUT": "15m"})
-	b, err := plugin.Backend(context.Background(), cfg)
+	b, err := declared.Backend(context.Background(), cfg)
 	if err != nil {
 		t.Fatalf("factory: %v", err)
 	}
@@ -69,10 +71,10 @@ func TestCompactTimeoutFromTheEnvironmentReachesTheResponder(t *testing.T) {
 }
 
 func TestFactoryRefusesAnInvalidCompactTimeoutFromTheEnvironment(t *testing.T) {
-	plugin := backendPlugin(t)
+	declared := backendPlugin(t)
 	for _, raw := range []string{"soon", "0", "-5m"} {
 		cfg := resolveCodexSettings(t, map[string]string{"CODEX_COMPACT_TIMEOUT": raw})
-		_, err := plugin.Backend(context.Background(), cfg)
+		_, err := declared.Backend(context.Background(), cfg)
 		if err == nil || !strings.Contains(err.Error(), "CODEX_COMPACT_TIMEOUT") {
 			t.Fatalf("CODEX_COMPACT_TIMEOUT=%q: factory error = %v, want a refusal naming CODEX_COMPACT_TIMEOUT", raw, err)
 		}
@@ -112,7 +114,7 @@ func TestCompactIgnoresTheCompletionOfAnotherTurnOfItsThread(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
-	_, err := compactingResponder(peer).Compact(ctx, contracts.CompactRequest{}, nil)
+	_, err := compactingResponder(peer).Compact(ctx, backend.CompactRequest{}, nil)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err=%v, want context.DeadlineExceeded: the compaction closed on the completion of another turn", err)
 	}
@@ -132,7 +134,7 @@ func TestCompactEndsOnTheCompletionOfItsOwnTurn(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if _, err := compactingResponder(peer).Compact(ctx, contracts.CompactRequest{}, nil); err != nil {
+	if _, err := compactingResponder(peer).Compact(ctx, backend.CompactRequest{}, nil); err != nil {
 		t.Fatalf("Compact: %v", err)
 	}
 }
@@ -149,7 +151,7 @@ func TestCompactFailsWhenSeventeenForeignCompletionsEndBeforeItsItem(t *testing.
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	r := compactingResponder(peer)
-	_, err := r.Compact(ctx, contracts.CompactRequest{}, nil)
+	_, err := r.Compact(ctx, backend.CompactRequest{}, nil)
 	if !errors.Is(err, errParkedFull) || !strings.Contains(err.Error(), "turn-18") {
 		t.Fatalf("err=%v, want errParkedFull naming turn-18 without waiting for the context", err)
 	}
@@ -171,7 +173,7 @@ func TestCompactFailsWhenItsItemNamesAnotherTurnThanTurnStarted(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	_, err := compactingResponder(peer).Compact(ctx, contracts.CompactRequest{}, nil)
+	_, err := compactingResponder(peer).Compact(ctx, backend.CompactRequest{}, nil)
 	if !errors.Is(err, errTurnIDMismatch) || !strings.Contains(err.Error(), "turn-1") || !strings.Contains(err.Error(), "turn-2") {
 		t.Fatalf("err=%v, want errTurnIDMismatch naming turn-1 and turn-2", err)
 	}
@@ -188,7 +190,7 @@ func TestCompactRefusesWhenTheOpenFails(t *testing.T) {
 				t.Errorf("Compact panicked instead of refusing: %v", p)
 			}
 		}()
-		_, err = r.Compact(t.Context(), contracts.CompactRequest{}, nil)
+		_, err = r.Compact(t.Context(), backend.CompactRequest{}, nil)
 	}()
 	if err == nil || !strings.Contains(err.Error(), "open refused") {
 		t.Fatalf("err=%v, want the open failure", err)
@@ -197,7 +199,7 @@ func TestCompactRefusesWhenTheOpenFails(t *testing.T) {
 
 func TestCompactedResultCarriesTheCompactedNotice(t *testing.T) {
 	peer := newCompactPeer(t, answerCompaction(completedTurn()))
-	got, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, nil)
+	got, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, nil)
 	if err != nil {
 		t.Fatalf("Compact: %v", err)
 	}
@@ -208,7 +210,7 @@ func TestCompactedResultCarriesTheCompactedNotice(t *testing.T) {
 
 func TestCompactedNoteIsEnglish(t *testing.T) {
 	peer := newCompactPeer(t, answerCompaction(completedTurn()))
-	got, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, nil)
+	got, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, nil)
 	if err != nil {
 		t.Fatalf("Compact: %v", err)
 	}
@@ -303,7 +305,7 @@ func TestCompactRejectionAndFailureReachTheUserAsUnavailable(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			peer := newCompactPeer(t, tc.peer)
-			_, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, nil)
+			_, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, nil)
 			requireUnavailable(t, err, tc.cause, tc.reason)
 		})
 	}
@@ -314,7 +316,7 @@ func TestCompactReopenFailureIsUnavailableAndKeepsItsCause(t *testing.T) {
 	r := &streamResponder{resumeID: "thread-1", start: func(context.Context, string) (*appSession, error) {
 		return nil, errOpen
 	}}
-	_, err := r.Compact(t.Context(), contracts.CompactRequest{}, nil)
+	_, err := r.Compact(t.Context(), backend.CompactRequest{}, nil)
 	requireUnavailable(t, err, errOpen, "reopening the thread: app-server did not start")
 }
 
@@ -322,7 +324,7 @@ func TestCompactDeadlineIsUnavailableAndKeepsItsCause(t *testing.T) {
 	peer := newCompactPeer(t, answerCompaction(completedTurn()))
 	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancel()
-	_, err := compactingResponder(peer).Compact(ctx, contracts.CompactRequest{}, nil)
+	_, err := compactingResponder(peer).Compact(ctx, backend.CompactRequest{}, nil)
 	requireUnavailable(t, err, context.DeadlineExceeded, "the compaction failed: context deadline exceeded")
 }
 
@@ -349,13 +351,13 @@ func (r brokenReader) Read([]byte) (int, error) { return 0, r.err }
 func TestCompactWriteFailureIsUnavailableAndKeepsItsCause(t *testing.T) {
 	errWrite := errors.New("pipe to codex closed")
 	r := &streamResponder{sess: newAppSession(brokenWriteCloser{err: errWrite}, strings.NewReader(""))}
-	_, err := r.Compact(t.Context(), contracts.CompactRequest{}, nil)
+	_, err := r.Compact(t.Context(), backend.CompactRequest{}, nil)
 	requireUnavailable(t, err, errWrite, "the compaction failed: pipe to codex closed")
 }
 
 func TestCompactReadFailureIsUnavailableAndKeepsItsCause(t *testing.T) {
 	errRead := errors.New("codex stdout closed")
 	r := &streamResponder{sess: newAppSession(silentWriteCloser{}, brokenReader{err: errRead})}
-	_, err := r.Compact(t.Context(), contracts.CompactRequest{}, nil)
+	_, err := r.Compact(t.Context(), backend.CompactRequest{}, nil)
 	requireUnavailable(t, err, errRead, "the compaction failed: codex: app-server closed before any turn output")
 }

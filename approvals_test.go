@@ -13,16 +13,18 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 func gatedEnv(session string) func(string) string {
 	return func(k string) string {
 		switch k {
-		case contracts.EnvApprovalsMode:
+		case backend.EnvApprovalsMode:
 			return "strict"
-		case contracts.EnvApprovalsSession:
+		case backend.EnvApprovalsSession:
 			return session
-		case contracts.EnvApprovalsBin:
+		case backend.EnvApprovalsBin:
 			return "/opt/herrscher"
 		}
 		return ""
@@ -33,7 +35,7 @@ func TestNewApproverNeedsTheWholeEnvironment(t *testing.T) {
 	if newApprover(gatedEnv("api")) == nil {
 		t.Fatal("a complete environment produced no approver")
 	}
-	for _, drop := range []string{contracts.EnvApprovalsMode, contracts.EnvApprovalsSession, contracts.EnvApprovalsBin} {
+	for _, drop := range []string{backend.EnvApprovalsMode, backend.EnvApprovalsSession, backend.EnvApprovalsBin} {
 		full := gatedEnv("api")
 		if newApprover(func(k string) string {
 			if k == drop {
@@ -45,7 +47,7 @@ func TestNewApproverNeedsTheWholeEnvironment(t *testing.T) {
 		}
 	}
 	if newApprover(func(k string) string {
-		if k == contracts.EnvApprovalsMode {
+		if k == backend.EnvApprovalsMode {
 			return "bypass"
 		}
 		return gatedEnv("api")(k)
@@ -218,7 +220,7 @@ func TestWarnOneShotUngatedSpeaksOnlyWhenAPolicyExists(t *testing.T) {
 }
 
 func TestDeclaresPerToolGating(t *testing.T) {
-	for _, p := range contracts.Default.Backends() {
+	for _, p := range plugin.Default.Backends() {
 		if p.Manifest.Kind != "codex" {
 			continue
 		}
@@ -227,7 +229,7 @@ func TestDeclaresPerToolGating(t *testing.T) {
 		}
 		return
 	}
-	t.Fatal("codex backend did not self-register into contracts.Default")
+	t.Fatal("codex backend did not self-register into plugin.Default")
 }
 
 func TestReadTurnAnswersAnApprovalRequestMidTurn(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 const (
@@ -53,7 +54,7 @@ func nonZeroExit(item threadItem) (string, bool) {
 }
 
 func (c *turnCollector) emitToolStart(item threadItem, tool, detail, command string) {
-	event := contracts.BackendEvent{Kind: contracts.BackendKindTool, Tool: tool, Detail: detail}
+	event := backend.Event{Kind: backend.KindTool, Tool: tool, Detail: detail}
 	if c.calls.Begin(item.id, tool) {
 		event.ToolCall = &contracts.ToolCall{ID: item.id, Tool: tool, Detail: detail, Command: command, State: contracts.ToolCallStarted}
 	}
@@ -64,8 +65,8 @@ func (c *turnCollector) emitToolDone(item threadItem, tool string, state contrac
 	if _, isOpen := c.calls.Finish(item.id); !isOpen {
 		return
 	}
-	c.emit(contracts.BackendEvent{
-		Kind:     contracts.BackendKindToolDone,
+	c.emit(backend.Event{
+		Kind:     backend.KindToolDone,
 		ToolCall: &contracts.ToolCall{ID: item.id, Tool: tool, State: state, Error: reason},
 	})
 }

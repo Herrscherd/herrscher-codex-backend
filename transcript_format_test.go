@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 const (
@@ -21,10 +21,10 @@ func codexCount(at string, last, total int64) string {
 		strconv.FormatInt(total, 10) + `,"output_tokens":1}}}}`
 }
 
-func readCodex(reader contracts.TranscriptReader, lines ...string) []contracts.TokenEvent {
-	var events []contracts.TokenEvent
+func readCodex(reader backend.TranscriptReader, lines ...string) []backend.TokenEvent {
+	var events []backend.TokenEvent
 	for _, line := range lines {
-		reader.Line([]byte(line), func(event contracts.TokenEvent) { events = append(events, event) })
+		reader.Line([]byte(line), func(event backend.TokenEvent) { events = append(events, event) })
 	}
 	return events
 }
@@ -77,7 +77,7 @@ func TestCodexTranscriptResumesFromItsStateBetweenScans(t *testing.T) {
 		t.Fatal(err)
 	}
 	tail := readCodex(after, second...)
-	resumed := append(append([]contracts.TokenEvent{}, head...), tail...)
+	resumed := append(append([]backend.TokenEvent{}, head...), tail...)
 	if len(resumed) != len(whole) || len(whole) != 3 {
 		t.Fatalf("resumed = %+v, whole = %+v", resumed, whole)
 	}
@@ -90,7 +90,7 @@ func TestCodexTranscriptResumesFromItsStateBetweenScans(t *testing.T) {
 
 func TestCodexTranscriptRefusesACorruptState(t *testing.T) {
 	reader := newCodexReader(t)
-	if err := reader.Restore([]byte("{not json")); !errors.Is(err, contracts.ErrTranscriptState) {
+	if err := reader.Restore([]byte("{not json")); !errors.Is(err, backend.ErrTranscriptState) {
 		t.Fatalf("Restore = %v, want ErrTranscriptState", err)
 	}
 }

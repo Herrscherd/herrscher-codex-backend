@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 const (
@@ -22,7 +23,7 @@ func TestCommandStartCarriesItsItemIDAsTheStartedCall(t *testing.T) {
 		toolItemNotice(methodItemStarted, commandItem("call-1", "inProgress", "go test ./...", nil)),
 		toolTurnCompleted(),
 	)
-	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, eventResult}) {
+	if got := kindsOf(events); !equalStrings(got, []string{backend.KindTool, eventResult}) {
 		t.Fatalf("kinds = %v, want a tool start then the result", got)
 	}
 	start := events[0]
@@ -77,7 +78,7 @@ func TestSuccessfulCommandEndsItsCallAsSucceeded(t *testing.T) {
 		toolItemNotice(methodItemCompleted, commandItem("call-1", "completed", "go test ./...", 0)),
 		toolTurnCompleted(),
 	)
-	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindToolDone, eventResult}) {
+	if got := kindsOf(events); !equalStrings(got, []string{backend.KindTool, backend.KindToolDone, eventResult}) {
 		t.Fatalf("kinds = %v, want one start, one finish and the result", got)
 	}
 	done := events[1]
@@ -153,7 +154,7 @@ func TestCommandStillInProgressAtItsEndEmitsTheStartOnly(t *testing.T) {
 		toolItemNotice(methodItemCompleted, commandItem("call-4", "inProgress", "sleep 1", nil)),
 		toolTurnCompleted(),
 	)
-	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, eventResult}) {
+	if got := kindsOf(events); !equalStrings(got, []string{backend.KindTool, eventResult}) {
 		t.Fatalf("kinds = %v, want the start only before the result", got)
 	}
 }
@@ -167,7 +168,7 @@ func TestCommandWithoutItemIDEmitsAStartWithoutACall(t *testing.T) {
 		toolItemNotice(methodItemCompleted, item),
 		toolTurnCompleted(),
 	)
-	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, eventResult}) {
+	if got := kindsOf(events); !equalStrings(got, []string{backend.KindTool, eventResult}) {
 		t.Fatalf("kinds = %v, want the start alone before the result", got)
 	}
 	if events[0].ToolCall != nil || events[0].Tool != toolCommand || events[0].Detail != "ls" {
@@ -194,7 +195,7 @@ func TestCommandFinishWithoutTextClosesItsOpenCall(t *testing.T) {
 		toolItemNotice(methodItemCompleted, commandItem("call-6", "completed", "", 0)),
 		toolTurnCompleted(),
 	)
-	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindToolDone, eventResult}) {
+	if got := kindsOf(events); !equalStrings(got, []string{backend.KindTool, backend.KindToolDone, eventResult}) {
 		t.Fatalf("kinds = %v, want the start then its finish before the result", got)
 	}
 	if call := mustToolCall(t, events[1]); call.ID != "call-6" || call.State != contracts.ToolCallSucceeded {
@@ -210,7 +211,7 @@ func TestRepeatedStartOfAnOpenCallEmitsAToolEventWithoutCall(t *testing.T) {
 		toolItemNotice(methodItemCompleted, commandItem("call-7", "completed", "go test ./...", 0)),
 		toolTurnCompleted(),
 	)
-	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindTool, contracts.BackendKindToolDone, eventResult}) {
+	if got := kindsOf(events); !equalStrings(got, []string{backend.KindTool, backend.KindTool, backend.KindToolDone, eventResult}) {
 		t.Fatalf("kinds = %v, want one started call, a bare tool event, then one finish", got)
 	}
 	if events[1].ToolCall != nil || events[1].Tool != toolCommand || events[1].Detail != "go test ./..." {
@@ -229,7 +230,7 @@ func TestRepeatedFinishOfACallEmitsOnce(t *testing.T) {
 		toolItemNotice(methodItemCompleted, commandItem("call-8", "completed", "make", 0)),
 		toolTurnCompleted(),
 	)
-	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindToolDone, eventResult}) {
+	if got := kindsOf(events); !equalStrings(got, []string{backend.KindTool, backend.KindToolDone, eventResult}) {
 		t.Fatalf("kinds = %v, want one finish for call-8", got)
 	}
 }
@@ -254,7 +255,7 @@ func TestStartOfAFinishedCallInTheSameTurnEmitsABareToolEvent(t *testing.T) {
 		toolItemNotice(methodItemCompleted, commandItem("call-11", "completed", "make", 0)),
 		toolTurnCompleted(),
 	)
-	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindToolDone, contracts.BackendKindTool, eventResult}) {
+	if got := kindsOf(events); !equalStrings(got, []string{backend.KindTool, backend.KindToolDone, backend.KindTool, eventResult}) {
 		t.Fatalf("kinds = %v, want one started call and its finish, then a bare tool event and no finish", got)
 	}
 	if events[2].ToolCall != nil || events[2].Tool != toolCommand || events[2].Detail != "make" {
@@ -262,21 +263,21 @@ func TestStartOfAFinishedCallInTheSameTurnEmitsABareToolEvent(t *testing.T) {
 	}
 }
 
-func startedIDs(events []contracts.BackendEvent) []string {
+func startedIDs(events []backend.Event) []string {
 	var starts []string
 	for index := range events {
-		if events[index].Kind == contracts.BackendKindTool && events[index].ToolCall != nil {
+		if events[index].Kind == backend.KindTool && events[index].ToolCall != nil {
 			starts = append(starts, events[index].ToolCall.ID)
 		}
 	}
 	return starts
 }
 
-func finishedIDs(tb testing.TB, events []contracts.BackendEvent) []string {
+func finishedIDs(tb testing.TB, events []backend.Event) []string {
 	tb.Helper()
 	var finishes []string
 	for index := range events {
-		if events[index].Kind == contracts.BackendKindToolDone {
+		if events[index].Kind == backend.KindToolDone {
 			finishes = append(finishes, mustToolCall(tb, events[index]).ID)
 		}
 	}
@@ -289,7 +290,7 @@ func TestOpenCallsDoNotSurviveTheTurn(t *testing.T) {
 		toolItemNotice(methodItemStarted, commandItem("call-10", "inProgress", "sleep 1", nil)),
 		toolTurnCompleted(),
 	)
-	if got := kindsOf(first); !equalStrings(got, []string{contracts.BackendKindTool, eventResult}) {
+	if got := kindsOf(first); !equalStrings(got, []string{backend.KindTool, eventResult}) {
 		t.Fatalf("first turn kinds = %v, want the start then the result", got)
 	}
 	second := runToolTurn(t, turnScope{threadID: toolTestThread},
@@ -301,7 +302,7 @@ func TestOpenCallsDoNotSurviveTheTurn(t *testing.T) {
 	if call := mustToolCall(t, second[0]); call.ID != "call-10" || call.State != contracts.ToolCallStarted {
 		t.Fatalf("second turn start = %+v, want call-10 started again", call)
 	}
-	if got := kindsOf(second); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindToolDone, eventResult}) {
+	if got := kindsOf(second); !equalStrings(got, []string{backend.KindTool, backend.KindToolDone, eventResult}) {
 		t.Fatalf("second turn kinds = %v, want the call closed in its own turn", got)
 	}
 }
@@ -315,7 +316,7 @@ func TestCompactionRepeatsFollowTheSameRule(t *testing.T) {
 		toolItemNotice(methodItemCompleted, compaction),
 		toolTurnCompleted(),
 	)
-	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindTool, contracts.BackendKindToolDone}) {
+	if got := kindsOf(events); !equalStrings(got, []string{backend.KindTool, backend.KindTool, backend.KindToolDone}) {
 		t.Fatalf("kinds = %v, want one started compaction, a bare tool event, then one finish", got)
 	}
 	if events[1].ToolCall != nil || events[1].Tool != compactionTool {
@@ -330,7 +331,7 @@ func TestCompactionStartAndItemCompletionCloseItsCall(t *testing.T) {
 		toolItemNotice(methodItemCompleted, compaction),
 		toolTurnCompleted(),
 	)
-	if got := kindsOf(events); !equalStrings(got, []string{contracts.BackendKindTool, contracts.BackendKindToolDone}) {
+	if got := kindsOf(events); !equalStrings(got, []string{backend.KindTool, backend.KindToolDone}) {
 		t.Fatalf("kinds = %v, want the compaction start then its finish", got)
 	}
 	done := mustToolCall(t, events[1])
@@ -350,7 +351,7 @@ func TestEveryEmittedToolEventValidates(t *testing.T) {
 		toolItemNotice(methodItemCompleted, commandItem("call-2", "failed", "go vet ./...", 2)),
 		toolTurnCompleted(),
 	)
-	if got := kindsOf(events); !equalStrings(got, []string{eventText, contracts.BackendKindTool, contracts.BackendKindToolDone, contracts.BackendKindTool, contracts.BackendKindToolDone, eventResult}) {
+	if got := kindsOf(events); !equalStrings(got, []string{eventText, backend.KindTool, backend.KindToolDone, backend.KindTool, backend.KindToolDone, eventResult}) {
 		t.Fatalf("kinds = %v, want text, two calls each started and finished, then the result", got)
 	}
 	for index := range events {
@@ -360,7 +361,7 @@ func TestEveryEmittedToolEventValidates(t *testing.T) {
 	}
 }
 
-func runToolTurn(tb testing.TB, scope turnScope, messages ...map[string]any) []contracts.BackendEvent {
+func runToolTurn(tb testing.TB, scope turnScope, messages ...map[string]any) []backend.Event {
 	tb.Helper()
 	var input strings.Builder
 	for _, message := range messages {
@@ -371,8 +372,8 @@ func runToolTurn(tb testing.TB, scope turnScope, messages ...map[string]any) []c
 		_, _ = input.Write(line)
 		_, _ = input.WriteString("\n")
 	}
-	var events []contracts.BackendEvent
-	onEvent := func(event contracts.BackendEvent) { events = append(events, event) }
+	var events []backend.Event
+	onEvent := func(event backend.Event) { events = append(events, event) }
 	if _, err := readTurn(tb.Context(), bufio.NewReader(strings.NewReader(input.String())), scope, onEvent, nil, nil); err != nil {
 		tb.Fatalf("readTurn: %v", err)
 	}
@@ -405,7 +406,7 @@ func commandItem(id, status, command string, exitCode any) map[string]any {
 	}
 }
 
-func mustToolCall(tb testing.TB, event contracts.BackendEvent) contracts.ToolCall {
+func mustToolCall(tb testing.TB, event backend.Event) contracts.ToolCall {
 	tb.Helper()
 	if event.ToolCall == nil {
 		tb.Fatalf("event %q carries no tool call: %+v", event.Kind, event)
@@ -413,7 +414,7 @@ func mustToolCall(tb testing.TB, event contracts.BackendEvent) contracts.ToolCal
 	return *event.ToolCall
 }
 
-func kindsOf(events []contracts.BackendEvent) []string {
+func kindsOf(events []backend.Event) []string {
 	kinds := make([]string, 0, len(events))
 	for index := range events {
 		kinds = append(kinds, events[index].Kind)

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 const (
@@ -132,7 +133,7 @@ func envWith(command string) func(string) string {
 
 func TestDiscoverListsModelsAcrossPages(t *testing.T) {
 	command := fakeCodexCommand(t, "pages")
-	models, err := discover(context.Background(), contracts.DiscoveryAccess{Getenv: envWith(command)})
+	models, err := discover(context.Background(), plugin.DiscoveryAccess{Getenv: envWith(command)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,14 +156,14 @@ func TestDiscoverListsModelsAcrossPages(t *testing.T) {
 
 func TestDiscoverReportsRPCError(t *testing.T) {
 	command := fakeCodexCommand(t, "rpcerror")
-	_, err := discover(context.Background(), contracts.DiscoveryAccess{Getenv: envWith(command)})
+	_, err := discover(context.Background(), plugin.DiscoveryAccess{Getenv: envWith(command)})
 	if !errors.Is(err, errCodexRPC) {
 		t.Fatalf("err = %v, want errCodexRPC", err)
 	}
 }
 
 func TestDiscoverMissingBinaryIsAnError(t *testing.T) {
-	_, err := discover(context.Background(), contracts.DiscoveryAccess{Getenv: envWith(filepath.Join(t.TempDir(), "absent"))})
+	_, err := discover(context.Background(), plugin.DiscoveryAccess{Getenv: envWith(filepath.Join(t.TempDir(), "absent"))})
 	if err == nil {
 		t.Fatal("missing binary listed models")
 	}
@@ -173,7 +174,7 @@ func TestDiscoverStopsWhenDeadlinePasses(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	started := time.Now()
-	_, err := discover(ctx, contracts.DiscoveryAccess{Getenv: envWith(command)})
+	_, err := discover(ctx, plugin.DiscoveryAccess{Getenv: envWith(command)})
 	if err == nil {
 		t.Fatal("a hanging app-server listed models")
 	}
@@ -186,7 +187,7 @@ func TestDiscoverKeepsTheAnswerOfAServerThatOutlivesItsStdin(t *testing.T) {
 	command := fakeCodexCommand(t, "linger")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	models, err := discover(ctx, contracts.DiscoveryAccess{Getenv: envWith(command)})
+	models, err := discover(ctx, plugin.DiscoveryAccess{Getenv: envWith(command)})
 	if err != nil {
 		t.Fatalf("err = %v, want the models answered before the deadline", err)
 	}
@@ -199,7 +200,7 @@ func TestDiscoverRefusesOversizedFrame(t *testing.T) {
 	command := fakeCodexCommand(t, "giant")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_, err := discover(ctx, contracts.DiscoveryAccess{Getenv: envWith(command)})
+	_, err := discover(ctx, plugin.DiscoveryAccess{Getenv: envWith(command)})
 	if !errors.Is(err, errFrameTooLarge) {
 		t.Fatalf("err = %v, want errFrameTooLarge", err)
 	}
@@ -212,7 +213,7 @@ func TestDiscoverDeadlineKillsGrandchildHoldingStdout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
 	started := time.Now()
-	_, err := discover(ctx, contracts.DiscoveryAccess{Getenv: envWith(command)})
+	_, err := discover(ctx, plugin.DiscoveryAccess{Getenv: envWith(command)})
 	if err == nil {
 		t.Fatal("a hanging app-server listed models")
 	}
@@ -228,7 +229,7 @@ func TestDiscoverKillsTheGrandchildOfARefusedSession(t *testing.T) {
 	command := fakeCodexCommand(t, "refusedgrandchild")
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	_, err := discover(ctx, contracts.DiscoveryAccess{Getenv: envWith(command)})
+	_, err := discover(ctx, plugin.DiscoveryAccess{Getenv: envWith(command)})
 	if !errors.Is(err, errCodexRPC) {
 		t.Fatalf("err = %v, want errCodexRPC", err)
 	}
@@ -250,7 +251,7 @@ func requireHeartbeatStopped(t *testing.T, heartbeat string) {
 func TestDiscoverKeepsStderrOutOfErrorAndLog(t *testing.T) {
 	logged := captureLog(t)
 	command := fakeCodexCommand(t, "flood")
-	_, err := discover(context.Background(), contracts.DiscoveryAccess{Getenv: envWith(command)})
+	_, err := discover(context.Background(), plugin.DiscoveryAccess{Getenv: envWith(command)})
 	if err == nil {
 		t.Fatal("a silent app-server listed models")
 	}
@@ -268,7 +269,7 @@ func TestDiscoverKeepsStderrOutOfErrorAndLog(t *testing.T) {
 func TestDiscoverLogsNoStderrContent(t *testing.T) {
 	logged := captureLog(t)
 	command := fakeCodexCommand(t, "leaky")
-	_, err := discover(context.Background(), contracts.DiscoveryAccess{Getenv: envWith(command)})
+	_, err := discover(context.Background(), plugin.DiscoveryAccess{Getenv: envWith(command)})
 	if err == nil {
 		t.Fatal("a silent app-server listed models")
 	}
@@ -292,7 +293,7 @@ func TestDiscoverGatewayOnlyNeverRunsNativeCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	models, err := discover(context.Background(), contracts.DiscoveryAccess{Gateway: gateway, Policy: contracts.PolicyGatewayOnly, Getenv: envWith(command)})
+	models, err := discover(context.Background(), plugin.DiscoveryAccess{Gateway: gateway, Policy: contracts.PolicyGatewayOnly, Getenv: envWith(command)})
 	if err != nil || models != nil {
 		t.Fatalf("discover = %v, %v; want nil, nil", models, err)
 	}
@@ -310,7 +311,7 @@ func TestDiscoverAllPolicyListsNativeWithGatewayConfigured(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	models, err := discover(context.Background(), contracts.DiscoveryAccess{Gateway: gateway, Policy: contracts.PolicyAll, Getenv: envWith(command)})
+	models, err := discover(context.Background(), plugin.DiscoveryAccess{Gateway: gateway, Policy: contracts.PolicyAll, Getenv: envWith(command)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +338,7 @@ func TestDiscoverListsTheModelsOfTheAccountAskedFor(t *testing.T) {
 				return envWith(command)(variable)
 			}
 
-			if _, err := discover(t.Context(), contracts.DiscoveryAccess{Getenv: getenv}); err != nil {
+			if _, err := discover(t.Context(), plugin.DiscoveryAccess{Getenv: getenv}); err != nil {
 				t.Fatal(err)
 			}
 			seen, err := os.ReadFile(witness)
@@ -354,8 +355,8 @@ func TestDiscoverListsTheModelsOfTheAccountAskedFor(t *testing.T) {
 func TestDiscoverAnswersSignedOutInsteadOfTheBuiltInCatalog(t *testing.T) {
 	logged := captureLog(t)
 	command := fakeCodexCommand(t, "signedout")
-	models, err := discover(t.Context(), contracts.DiscoveryAccess{Getenv: envWith(command)})
-	if !errors.Is(err, contracts.ErrSignedOut) || models != nil {
+	models, err := discover(t.Context(), plugin.DiscoveryAccess{Getenv: envWith(command)})
+	if !errors.Is(err, plugin.ErrSignedOut) || models != nil {
 		t.Fatalf("discover = %+v, %v; want ErrSignedOut", models, err)
 	}
 	if logged.Len() != 0 {
@@ -365,7 +366,7 @@ func TestDiscoverAnswersSignedOutInsteadOfTheBuiltInCatalog(t *testing.T) {
 
 func TestDiscoverListsTheModelsOfAProviderThatNeedsNoOpenAILogin(t *testing.T) {
 	command := fakeCodexCommand(t, "ownprovider")
-	models, err := discover(t.Context(), contracts.DiscoveryAccess{Getenv: envWith(command)})
+	models, err := discover(t.Context(), plugin.DiscoveryAccess{Getenv: envWith(command)})
 	if err != nil || len(models) != 3 {
 		t.Fatalf("discover = %+v, %v; want the three models", models, err)
 	}

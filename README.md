@@ -8,8 +8,8 @@ message.
 It is not an API client. It holds no key and reaches no OpenAI endpoint itself.
 Authentication belongs to your Codex install.
 
-Category: backend, the model edge. Ports: `contracts.Backend`, and
-`contracts.ResumeAware` in stream mode. Status: live.
+Category: backend, the model edge. Ports: `backend.Backend`, and
+`backend.ResumeAware` in stream mode. Status: live.
 
 ## Install
 
@@ -38,7 +38,7 @@ It is never read from the daemon's own environment.
 
 `stream`, the default, starts `codex app-server --listen stdio://` once and sends
 one `turn/start` per message, mapping `item/agentMessage/delta`, command
-executions and `turn/completed` onto `contracts.BackendEvent`. A dead process
+executions and `turn/completed` onto `backend.Event`. A dead process
 emits a `reset` event, then restarts and retries the turn against the same thread
 id.
 
@@ -89,7 +89,7 @@ whether or not its item still carries the command text.
 `Error` never carries the command output. An item with no id emits its start as
 a `tool` event without a `ToolCall`, and no finish. The protocol has no other
 item type that this backend reports as a tool call. Every event it emits passes
-`BackendEvent.ValidateToolCall`.
+`backend.Event.ValidateToolCall`.
 
 Each turn keeps two sets of ids, dropped when the turn ends, so nothing carries
 over to the next turn or to a reset:
@@ -199,7 +199,7 @@ sub-process, so the approval channel does not see them.
 
 ## Compaction
 
-The stream mode implements `contracts.Compactor`, and its manifest declares
+The stream mode implements `backend.Compactor`, and its manifest declares
 `Capabilities.Compactor`. `Compact` sends the app-server method
 `thread/compact/start` with the thread id of the session, and it holds the same
 turn lock as `Respond`, so it never runs alongside a turn.
@@ -289,7 +289,7 @@ a release of the backend. The answer gives the ID, the label and the reasoning
 efforts of each model, which one is the `Default` and which ones are `Hidden`.
 A signed out `codex` would answer with its built-in list, so `account/read` is
 asked first: no account while the provider needs an OpenAI login answers
-`contracts.ErrSignedOut` and no model.
+`plugin.ErrSignedOut` and no model.
 A hidden model still resolves by `ID` for a recorded session, and the selector
 does not offer it.
 

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 func recordedTurn(t *testing.T, name string) *bufio.Reader {
@@ -22,7 +23,7 @@ func recordedTurn(t *testing.T, name string) *bufio.Reader {
 	return bufio.NewReader(bytes.NewReader(recorded))
 }
 
-func asJSON(t *testing.T, events []contracts.BackendEvent) string {
+func asJSON(t *testing.T, events []backend.Event) string {
 	t.Helper()
 	encoded, err := json.MarshalIndent(events, "", "  ")
 	if err != nil {
@@ -32,8 +33,8 @@ func asJSON(t *testing.T, events []contracts.BackendEvent) string {
 }
 
 func TestRecordedTurnReportsItsCommandsAndItsAnswer(t *testing.T) {
-	var events []contracts.BackendEvent
-	onEvent := func(event contracts.BackendEvent) { events = append(events, event) }
+	var events []backend.Event
+	onEvent := func(event backend.Event) { events = append(events, event) }
 	turn, err := readTurn(t.Context(), recordedTurn(t, "turn_completed.jsonl"), turnScope{threadID: "thread-1", requestID: 3}, onEvent, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -42,11 +43,11 @@ func TestRecordedTurnReportsItsCommandsAndItsAnswer(t *testing.T) {
 		t.Fatalf("turn = %+v, want the answer done without an error", turn)
 	}
 	const refused = "/usr/bin/zsh -lc 'touch probe.txt'"
-	want := []contracts.BackendEvent{
-		{Kind: contracts.BackendKindTool, Tool: toolCommand, Detail: "/usr/bin/zsh -lc false", ToolCall: &contracts.ToolCall{ID: "item-1", Tool: toolCommand, Detail: "/usr/bin/zsh -lc false", Command: "/usr/bin/zsh -lc false", State: contracts.ToolCallStarted}},
-		{Kind: contracts.BackendKindToolDone, ToolCall: &contracts.ToolCall{ID: "item-1", Tool: toolCommand, State: contracts.ToolCallFailed, Error: "exit code 1"}},
-		{Kind: contracts.BackendKindTool, Tool: toolCommand, Detail: refused, ToolCall: &contracts.ToolCall{ID: "item-2", Tool: toolCommand, Detail: refused, Command: refused, State: contracts.ToolCallStarted}},
-		{Kind: contracts.BackendKindToolDone, ToolCall: &contracts.ToolCall{ID: "item-2", Tool: toolCommand, State: contracts.ToolCallFailed, Error: "exit code 1"}},
+	want := []backend.Event{
+		{Kind: backend.KindTool, Tool: toolCommand, Detail: "/usr/bin/zsh -lc false", ToolCall: &contracts.ToolCall{ID: "item-1", Tool: toolCommand, Detail: "/usr/bin/zsh -lc false", Command: "/usr/bin/zsh -lc false", State: contracts.ToolCallStarted}},
+		{Kind: backend.KindToolDone, ToolCall: &contracts.ToolCall{ID: "item-1", Tool: toolCommand, State: contracts.ToolCallFailed, Error: "exit code 1"}},
+		{Kind: backend.KindTool, Tool: toolCommand, Detail: refused, ToolCall: &contracts.ToolCall{ID: "item-2", Tool: toolCommand, Detail: refused, Command: refused, State: contracts.ToolCallStarted}},
+		{Kind: backend.KindToolDone, ToolCall: &contracts.ToolCall{ID: "item-2", Tool: toolCommand, State: contracts.ToolCallFailed, Error: "exit code 1"}},
 		{Kind: eventText, Detail: "done"},
 		{Kind: eventResult},
 	}

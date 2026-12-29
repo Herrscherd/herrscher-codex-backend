@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/Herrscherd/herrscher-backend-kit/workspace"
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 const (
@@ -25,7 +25,7 @@ var ErrWorkspaceServer = errors.New("mcp server declares no command")
 
 type workspacePreparer struct{}
 
-func (workspacePreparer) PrepareWorkspace(_ context.Context, session contracts.Workspace) error {
+func (workspacePreparer) PrepareWorkspace(_ context.Context, session backend.Workspace) error {
 	return workspace.Prepare(session.Dir, func(root *os.Root) error {
 		if err := writeConfig(root, session); err != nil {
 			return fmt.Errorf("codex config: %w", err)
@@ -37,7 +37,7 @@ func (workspacePreparer) PrepareWorkspace(_ context.Context, session contracts.W
 	})
 }
 
-func writeConfig(root *os.Root, session contracts.Workspace) error {
+func writeConfig(root *os.Root, session backend.Workspace) error {
 	content, err := renderMCPServers(session.Servers, session.RequireServers)
 	if err != nil {
 		return err
@@ -45,7 +45,7 @@ func writeConfig(root *os.Root, session contracts.Workspace) error {
 	return workspace.WriteFile(root, workspaceConfigRelative, []byte(content))
 }
 
-func renderMCPServers(servers []contracts.MCPServer, required bool) (string, error) {
+func renderMCPServers(servers []backend.MCPServer, required bool) (string, error) {
 	tables := make([]string, 0, len(servers))
 	for idx := range servers {
 		if servers[idx].Disabled || !required && byURL(&servers[idx]) {
@@ -60,13 +60,13 @@ func renderMCPServers(servers []contracts.MCPServer, required bool) (string, err
 	return strings.Join(tables, "\n"), nil
 }
 
-func byURL(server *contracts.MCPServer) bool {
+func byURL(server *backend.MCPServer) bool {
 	return server.Command == "" && server.URL != ""
 }
 
-func mcpServerTable(server *contracts.MCPServer) (string, error) {
+func mcpServerTable(server *backend.MCPServer) (string, error) {
 	if byURL(server) {
-		return "", &contracts.UnsupportedServerError{Backend: usageName, Server: server.Name, Transport: urlTransport}
+		return "", &backend.UnsupportedServerError{Backend: usageName, Server: server.Name, Transport: urlTransport}
 	}
 	if server.Command == "" {
 		return "", fmt.Errorf("%w: %s", ErrWorkspaceServer, server.Name)

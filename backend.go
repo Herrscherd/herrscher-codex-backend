@@ -14,6 +14,7 @@ import (
 	"github.com/Herrscherd/herrscher-backend-kit/child"
 	"github.com/Herrscherd/herrscher-backend-kit/prompt"
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 // Config configures a Codex backend.
@@ -71,7 +72,7 @@ func checkGatewayPair(env map[string]string) error {
 }
 
 // NewBackend builds a configured Codex backend. ctx must not be nil.
-func NewBackend(ctx context.Context, cfg Config) (contracts.Backend, error) {
+func NewBackend(ctx context.Context, cfg Config) (backend.Backend, error) {
 	if err := checkGatewayPair(cfg.Env); err != nil {
 		return nil, err
 	}
@@ -88,7 +89,7 @@ func NewBackend(ctx context.Context, cfg Config) (contracts.Backend, error) {
 		}
 		cfg.Env = env
 	}
-	fail := func(err error) (contracts.Backend, error) {
+	fail := func(err error) (backend.Backend, error) {
 		return nil, discardGatewayHome(gatewayHome, err)
 	}
 	approvals := approverFromEnv()
@@ -205,7 +206,7 @@ func runCmd(ctx context.Context, cmdStr, model, effort, dir string, verbose bool
 		return "", errEmptyCommand
 	}
 	args := append(execArgs(fields, model, effort, selfToolsArgs(dir, env)), stdinPromptArg)
-	environment := contracts.MergeEnv(append(os.Environ(),
+	environment := backend.MergeEnv(append(os.Environ(),
 		"DCTL_MSG="+message.Content,
 		"DCTL_AUTHOR="+message.Author,
 		"DCTL_MESSAGE_ID="+message.MessageID,
