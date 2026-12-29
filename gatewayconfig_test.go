@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 func writeGatewayHome(dir, baseURL string) (string, error) {
@@ -18,7 +19,7 @@ func writeGatewayHome(dir, baseURL string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	preparation, err := gatewayRoute{}.PrepareGateway(context.Background(), contracts.GatewayRoute{
+	preparation, err := gatewayRoute{}.PrepareGateway(context.Background(), backend.GatewayRoute{
 		BaseURL:    baseURL,
 		Token:      "test-token",
 		SessionDir: home,
@@ -26,7 +27,7 @@ func writeGatewayHome(dir, baseURL string) (string, error) {
 	if err != nil {
 		return "", discardGatewayHome(home, err)
 	}
-	if _, err := contracts.ApplyGatewayPreparation(home, preparation, nil); err != nil {
+	if _, err := backend.ApplyGatewayPreparation(home, preparation, nil); err != nil {
 		return "", discardGatewayHome(home, err)
 	}
 	return home, nil

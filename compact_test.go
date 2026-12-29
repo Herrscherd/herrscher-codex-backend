@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 type compactPeer struct {
@@ -154,7 +154,7 @@ func compactingResponder(peer compactPeer) *streamResponder {
 
 func TestCompactStartsTheCompactionOfTheThread(t *testing.T) {
 	peer := newCompactPeer(t, answerCompaction(completedTurn()))
-	if _, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, nil); err != nil {
+	if _, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, nil); err != nil {
 		t.Fatalf("Compact: %v", err)
 	}
 	request := <-peer.requests
@@ -169,7 +169,7 @@ func TestCompactStartsTheCompactionOfTheThread(t *testing.T) {
 
 func TestCompactSendsABlankInstructionAsNone(t *testing.T) {
 	peer := newCompactPeer(t, answerCompaction(completedTurn()))
-	if _, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{Instruction: "   "}, nil); err != nil {
+	if _, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{Instruction: "   "}, nil); err != nil {
 		t.Fatalf("Compact: %v", err)
 	}
 	if request := <-peer.requests; request["method"] != "thread/compact/start" {
@@ -183,7 +183,7 @@ func TestCompactRefusesAFreeInstructionBeforeOpeningASession(t *testing.T) {
 		opened++
 		return nil, errors.New("must not open")
 	}}
-	_, err := r.Compact(t.Context(), contracts.CompactRequest{Instruction: "garde les décisions"}, nil)
+	_, err := r.Compact(t.Context(), backend.CompactRequest{Instruction: "garde les décisions"}, nil)
 	if !errors.Is(err, errCompactInstruction) {
 		t.Fatalf("err=%v, want errCompactInstruction", err)
 	}
@@ -198,7 +198,7 @@ func TestCompactRefusesWhenNoThreadIsOpenOrResumable(t *testing.T) {
 		opened++
 		return nil, errors.New("must not open")
 	}}
-	_, err := r.Compact(t.Context(), contracts.CompactRequest{}, nil)
+	_, err := r.Compact(t.Context(), backend.CompactRequest{}, nil)
 	if !errors.Is(err, errCompactNoThread) {
 		t.Fatalf("err=%v, want errCompactNoThread", err)
 	}
@@ -214,7 +214,7 @@ func TestCompactOpensTheThreadWhenNoSessionIsOpen(t *testing.T) {
 		resumed = append(resumed, resume)
 		return peer.session, nil
 	}}
-	if _, err := r.Compact(t.Context(), contracts.CompactRequest{}, nil); err != nil {
+	if _, err := r.Compact(t.Context(), backend.CompactRequest{}, nil); err != nil {
 		t.Fatalf("Compact: %v", err)
 	}
 	if len(resumed) != 1 || resumed[0] != "thread-1" {
@@ -235,7 +235,7 @@ func TestCompactReportsNoMeasuredSizeEvenWhenUsageArrives(t *testing.T) {
 		},
 	})
 	peer := newCompactPeer(t, answerCompaction(usage, completedTurn()))
-	got, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, nil)
+	got, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, nil)
 	if err != nil {
 		t.Fatalf("Compact: %v", err)
 	}
@@ -251,8 +251,8 @@ func TestCompactReportsItsStartAsAToolEventOnly(t *testing.T) {
 	started := notification("item/started", map[string]any{fieldThreadID: "thread-1", fieldTurnID: "turn-1", fieldItem: map[string]any{"id": "c1", fieldType: itemContextCompaction}})
 	summary := notification("item/agentMessage/delta", map[string]any{fieldThreadID: "thread-1", fieldTurnID: "turn-1", fieldDelta: "résumé de la conversation"})
 	peer := newCompactPeer(t, answerCompaction(started, summary, completedTurn()))
-	var events []contracts.BackendEvent
-	if _, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, func(e contracts.BackendEvent) {
+	var events []backend.Event
+	if _, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, func(e backend.Event) {
 		events = append(events, e)
 	}); err != nil {
 		t.Fatalf("Compact: %v", err)
@@ -265,8 +265,8 @@ func TestCompactReportsItsStartAsAToolEventOnly(t *testing.T) {
 func TestCompactEmitsNoToolEventForAnotherItem(t *testing.T) {
 	message := notification("item/started", map[string]any{fieldThreadID: "thread-1", fieldTurnID: "turn-1", fieldItem: map[string]any{"id": "m1", fieldType: "agentMessage"}})
 	peer := newCompactPeer(t, answerCompaction(message, completedTurn()))
-	var events []contracts.BackendEvent
-	if _, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, func(e contracts.BackendEvent) {
+	var events []backend.Event
+	if _, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, func(e backend.Event) {
 		events = append(events, e)
 	}); err != nil {
 		t.Fatalf("Compact: %v", err)
@@ -279,7 +279,7 @@ func TestCompactEmitsNoToolEventForAnotherItem(t *testing.T) {
 func TestCompactRunsWithoutAnEventSink(t *testing.T) {
 	started := notification("item/started", map[string]any{fieldThreadID: "thread-1", fieldTurnID: "turn-1", fieldItem: map[string]any{"id": "c1", fieldType: itemContextCompaction}})
 	peer := newCompactPeer(t, answerCompaction(started, completedTurn()))
-	if _, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, nil); err != nil {
+	if _, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, nil); err != nil {
 		t.Fatalf("Compact without a sink: %v", err)
 	}
 }
@@ -288,7 +288,7 @@ func TestCompactWrapsARejectedRequest(t *testing.T) {
 	peer := newCompactPeer(t, func(request map[string]any) []map[string]any {
 		return []map[string]any{{"id": request["id"], "error": map[string]any{"message": "compaction refused"}}}
 	})
-	_, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, nil)
+	_, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, nil)
 	if !errors.Is(err, errCompactionRejected) || !strings.Contains(err.Error(), "compaction refused") {
 		t.Fatalf("err=%v, want a wrapped errCompactionRejected carrying the message", err)
 	}
@@ -305,7 +305,7 @@ func TestCompactWrapsAFailedCompaction(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			peer := newCompactPeer(t, answerCompaction(tc.notifications...))
-			_, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, nil)
+			_, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, nil)
 			if !errors.Is(err, errCompactionFailed) || !strings.Contains(err.Error(), "context overflow") {
 				t.Fatalf("err=%v, want a wrapped errCompactionFailed carrying the message", err)
 			}
@@ -315,7 +315,7 @@ func TestCompactWrapsAFailedCompaction(t *testing.T) {
 
 func TestCompactIgnoresAnErrorThatWillRetry(t *testing.T) {
 	peer := newCompactPeer(t, answerCompaction(errorNotice(true, "transient"), completedTurn()))
-	if _, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, nil); err != nil {
+	if _, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, nil); err != nil {
 		t.Fatalf("Compact: %v", err)
 	}
 }
@@ -329,7 +329,7 @@ func TestCompactIgnoresEventsOfOtherTurnsAndThreads(t *testing.T) {
 		notification("turn/completed", map[string]any{fieldThreadID: "thread-1", fieldTurn: map[string]any{fieldID: "turn-1", fieldStatus: "completed"}}),
 	))
 	var tools int
-	if _, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, func(e contracts.BackendEvent) {
+	if _, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, func(e backend.Event) {
 		if e.Kind == "tool" {
 			tools++
 		}
@@ -354,7 +354,7 @@ func TestCompactAnswersAServerRequestMidCompaction(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if _, err := compactingResponder(peer).Compact(ctx, contracts.CompactRequest{}, nil); err != nil {
+	if _, err := compactingResponder(peer).Compact(ctx, backend.CompactRequest{}, nil); err != nil {
 		t.Fatalf("Compact: %v", err)
 	}
 	for len(peer.requests) > 0 {
@@ -372,7 +372,7 @@ func TestCompactHonorsCancellation(t *testing.T) {
 		<-peer.requests
 		cancel()
 	}()
-	_, err := compactingResponder(peer).Compact(ctx, contracts.CompactRequest{}, nil)
+	_, err := compactingResponder(peer).Compact(ctx, backend.CompactRequest{}, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err=%v, want context.Canceled", err)
 	}
@@ -388,7 +388,7 @@ func TestCompactDropsTheSessionItLostAndReopensTheThread(t *testing.T) {
 	}()
 	r := compactingResponder(lost)
 	r.resumeID = ""
-	if _, err := r.Compact(ctx, contracts.CompactRequest{}, nil); !errors.Is(err, context.Canceled) {
+	if _, err := r.Compact(ctx, backend.CompactRequest{}, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err=%v, want context.Canceled", err)
 	}
 	if r.sess != nil {
@@ -402,7 +402,7 @@ func TestCompactDropsTheSessionItLostAndReopensTheThread(t *testing.T) {
 		resumed = append(resumed, resume)
 		return fresh.session, nil
 	}
-	if _, err := r.Compact(t.Context(), contracts.CompactRequest{}, nil); err != nil {
+	if _, err := r.Compact(t.Context(), backend.CompactRequest{}, nil); err != nil {
 		t.Fatalf("Compact after the loss: %v", err)
 	}
 	if len(resumed) != 1 || resumed[0] != "thread-1" {
@@ -415,7 +415,7 @@ func TestCompactKeepsTheSessionAfterARejection(t *testing.T) {
 		return []map[string]any{{"id": request["id"], "error": map[string]any{"message": "compaction refused"}}}
 	})
 	r := compactingResponder(peer)
-	if _, err := r.Compact(t.Context(), contracts.CompactRequest{}, nil); err == nil {
+	if _, err := r.Compact(t.Context(), backend.CompactRequest{}, nil); err == nil {
 		t.Fatal("Compact succeeded on a refusal")
 	}
 	if r.sess != peer.session {
@@ -429,7 +429,7 @@ func TestCompactFailsWhenTheServerHangsUp(t *testing.T) {
 		<-peer.requests
 		peer.hangUp()
 	}()
-	_, err := compactingResponder(peer).Compact(t.Context(), contracts.CompactRequest{}, nil)
+	_, err := compactingResponder(peer).Compact(t.Context(), backend.CompactRequest{}, nil)
 	if !errors.Is(err, io.EOF) {
 		t.Fatalf("err=%v, want the end of the stream (io.EOF)", err)
 	}

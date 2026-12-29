@@ -5,6 +5,7 @@ import (
 	"os"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 type oneShotResponder struct {
@@ -13,7 +14,7 @@ type oneShotResponder struct {
 	gatewayHomeRemovedOnClose string
 }
 
-func (o *oneShotResponder) Respond(ctx context.Context, prompt contracts.Prompt, _ func(contracts.BackendEvent)) (string, error) {
+func (o *oneShotResponder) Respond(ctx context.Context, prompt contracts.Prompt, _ func(backend.Event)) (string, error) {
 	if _, asked := contracts.ApprovalAskerFrom(ctx); asked {
 		return "", errUngatedSession
 	}

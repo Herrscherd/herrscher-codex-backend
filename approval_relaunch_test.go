@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 const turnAppServerScript = `read -r _; printf '{"id":1,"result":{}}\n'; read -r _; read -r threadReq; printf '%s\n' "$threadReq" > "$RECORD.thread"; printf '%s\n' "$@" > "$RECORD"; printf '{"id":2,"result":{"thread":{"id":"thread-1"}}}\n'; read -r _; printf '{"id":3,"result":{"turn":{"id":"turn-1"}}}\n'; printf '{"method":"turn/completed","params":{"threadId":"thread-1","turn":{"id":"turn-1","status":"completed"}}}\n'; cat >/dev/null`
@@ -81,7 +82,7 @@ func TestSessionLaunchedByAnAskerRefusesALaterTurnWithoutAsker(t *testing.T) {
 
 func TestCompactFollowsTheSameTurnRulesAsRespond(t *testing.T) {
 	asker := withAsker(context.Background(), answerWith(contracts.DecisionAllow, nil))
-	asked := contracts.CompactRequest{}
+	asked := backend.CompactRequest{}
 	cases := map[string]struct {
 		responder *streamResponder
 		asked     bool
@@ -122,7 +123,7 @@ func TestCompactWithoutAskerOnAGatedSessionSucceedsAndDeclinesItsApprovals(t *te
 	if !strings.Contains(recordOf(t, record), `approval_policy="on-request"`) {
 		t.Fatal("the session was not started on-request by the asker turn")
 	}
-	if _, err := r.Compact(context.Background(), contracts.CompactRequest{}, nil); err != nil {
+	if _, err := r.Compact(context.Background(), backend.CompactRequest{}, nil); err != nil {
 		t.Fatalf("a compaction without asker on a gated session was refused: %v", err)
 	}
 	if reply := recordOf(t, record+".reply"); !strings.Contains(reply, `"decline"`) {

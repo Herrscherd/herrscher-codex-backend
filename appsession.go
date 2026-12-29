@@ -13,7 +13,7 @@ import (
 	"sync"
 
 	"github.com/Herrscherd/herrscher-backend-kit/child"
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 type turnResult struct {
@@ -135,7 +135,7 @@ func (s *appSession) initialize(resume string) error {
 func startAppSession(lifetimeCtx, turnCtx context.Context, base []string, model, effort, dir string, verbose bool, resume string, env map[string]string, approvals *approver) (*appSession, error) {
 	approvals = approvalsForTurn(turnCtx, approvals)
 	argv := appServerArgv(base, approvals != nil, selfToolsArgs(dir, env))
-	cmd := child.Command{Argv: argv, Dir: dir, Env: contracts.MergeEnv(os.Environ(), env)}.Cmd(lifetimeCtx)
+	cmd := child.Command{Argv: argv, Dir: dir, Env: backend.MergeEnv(os.Environ(), env)}.Cmd(lifetimeCtx)
 	cmd.WaitDelay = appServerWaitDelay
 	stderr := newChildLog(dir, env)
 	cmd.Stderr = stderr
@@ -196,7 +196,7 @@ func (s *appSession) abortAndJoinHandshake(done <-chan error) {
 	}
 }
 
-func (s *appSession) Send(ctx context.Context, text string, onEvent func(contracts.BackendEvent)) (turnResult, error) {
+func (s *appSession) Send(ctx context.Context, text string, onEvent func(backend.Event)) (turnResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	select {
@@ -212,7 +212,7 @@ func (s *appSession) Send(ctx context.Context, text string, onEvent func(contrac
 	return s.awaitTurn(ctx, turnScope{threadID: s.threadID, requestID: requestID}, onEvent)
 }
 
-func (s *appSession) awaitTurn(ctx context.Context, scope turnScope, onEvent func(contracts.BackendEvent)) (turnResult, error) {
+func (s *appSession) awaitTurn(ctx context.Context, scope turnScope, onEvent func(backend.Event)) (turnResult, error) {
 	result := make(chan turnOutcome, 1)
 	go func() {
 		tr, err := readTurn(ctx, s.out, scope, onEvent, s.approvalsIfGated, s.reply)

@@ -5,14 +5,15 @@ import (
 
 	"github.com/Herrscherd/herrscher-backend-kit/assets"
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 func TestUIFolderDeclaresTheBrand(t *testing.T) {
-	plugin := &contracts.Plugin{Manifest: contracts.Manifest{Kind: codexName}, UI: assets.Folder{Files: uiFiles, Name: "ui"}}
-	if err := contracts.ValidateUI(plugin); err != nil {
+	declared := &plugin.Plugin{Manifest: contracts.Manifest{Kind: codexName}, UI: assets.Folder{Files: uiFiles, Name: "ui"}}
+	if err := plugin.ValidateUI(declared); err != nil {
 		t.Fatalf("ValidateUI = %v, want nil", err)
 	}
-	bundle, err := contracts.LoadUI(plugin)
+	bundle, err := plugin.LoadUI(declared)
 	if err != nil {
 		t.Fatalf("LoadUI = %v, want nil", err)
 	}

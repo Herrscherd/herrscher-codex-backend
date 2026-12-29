@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 const configFileName = "config.toml"
@@ -23,8 +23,8 @@ wire_api = "responses"
 
 type gatewayRoute struct{}
 
-func (gatewayRoute) PrepareGateway(_ context.Context, route contracts.GatewayRoute) (contracts.GatewayPreparation, error) {
-	return contracts.GatewayPreparation{
+func (gatewayRoute) PrepareGateway(_ context.Context, route backend.GatewayRoute) (backend.GatewayPreparation, error) {
+	return backend.GatewayPreparation{
 		Env: map[string]string{
 			envCodexHome:    route.SessionDir,
 			envGatewayToken: route.Token,
@@ -34,7 +34,7 @@ func (gatewayRoute) PrepareGateway(_ context.Context, route contracts.GatewayRou
 }
 
 func applyGatewayRoute(ctx context.Context, home string, env map[string]string) (map[string]string, error) {
-	preparation, err := gatewayRoute{}.PrepareGateway(ctx, contracts.GatewayRoute{
+	preparation, err := gatewayRoute{}.PrepareGateway(ctx, backend.GatewayRoute{
 		BaseURL:    env[envGatewayBaseURL],
 		Token:      env[envGatewayToken],
 		SessionDir: home,
@@ -42,5 +42,5 @@ func applyGatewayRoute(ctx context.Context, home string, env map[string]string) 
 	if err != nil {
 		return nil, err
 	}
-	return contracts.ApplyGatewayPreparation(home, preparation, env)
+	return backend.ApplyGatewayPreparation(home, preparation, env)
 }

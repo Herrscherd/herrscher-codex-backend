@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/Herrscherd/herrscher-backend-kit/toolcall"
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 func TestOpenCallsAreBoundedPerTurn(t *testing.T) {
@@ -86,10 +86,10 @@ func TestStartRefusedByTheOpenBoundStaysBareAfterASlotFrees(t *testing.T) {
 	}
 }
 
-func bareToolStarts(events []contracts.BackendEvent) []contracts.BackendEvent {
-	var bare []contracts.BackendEvent
+func bareToolStarts(events []backend.Event) []backend.Event {
+	var bare []backend.Event
 	for index := range events {
-		if events[index].Kind == contracts.BackendKindTool && events[index].ToolCall == nil {
+		if events[index].Kind == backend.KindTool && events[index].ToolCall == nil {
 			bare = append(bare, events[index])
 		}
 	}

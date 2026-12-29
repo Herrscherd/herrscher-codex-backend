@@ -10,6 +10,7 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 func TestReadTurnMapsCodexEvents(t *testing.T) {
@@ -19,8 +20,8 @@ func TestReadTurnMapsCodexEvents(t *testing.T) {
 		`{"method":"item/completed","params":{"item":{"type":"agent_message","text":"hello world"}}}`,
 		`{"method":"turn/started","params":{"turn":{"id":"turn-1"}}}` + "\n" + `{"method":"turn/completed","params":{"turn":{"id":"turn-1","status":"completed"}}}`,
 	}, "\n") + "\n"
-	var got []contracts.BackendEvent
-	tr, err := readTurn(context.Background(), bufio.NewReader(strings.NewReader(lines)), turnScope{}, func(e contracts.BackendEvent) { got = append(got, e) }, nil, nil)
+	var got []backend.Event
+	tr, err := readTurn(context.Background(), bufio.NewReader(strings.NewReader(lines)), turnScope{}, func(e backend.Event) { got = append(got, e) }, nil, nil)
 	if err != nil || tr.Text != "hello world" {
 		t.Fatalf("turn=%+v err=%v", tr, err)
 	}
@@ -35,8 +36,8 @@ func TestReadTurnMapsCodexCamelCaseItems(t *testing.T) {
 		`{"method":"item/completed","params":{"item":{"type":"agentMessage","text":"response without delta"}}}`,
 		`{"method":"turn/started","params":{"turn":{"id":"turn-1"}}}` + "\n" + `{"method":"turn/completed","params":{"turn":{"id":"turn-1","status":"completed"}}}`,
 	}, "\n") + "\n"
-	var got []contracts.BackendEvent
-	tr, err := readTurn(context.Background(), bufio.NewReader(strings.NewReader(lines)), turnScope{}, func(e contracts.BackendEvent) { got = append(got, e) }, nil, nil)
+	var got []backend.Event
+	tr, err := readTurn(context.Background(), bufio.NewReader(strings.NewReader(lines)), turnScope{}, func(e backend.Event) { got = append(got, e) }, nil, nil)
 	if err != nil || tr.Text != "response without delta" {
 		t.Fatalf("turn=%+v err=%v", tr, err)
 	}

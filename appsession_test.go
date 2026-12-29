@@ -16,6 +16,7 @@ import (
 
 	"github.com/Herrscherd/herrscher-backend-kit/child"
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 func TestRequestShapes(t *testing.T) {
@@ -234,8 +235,8 @@ func TestRespondReopensTheThreadWhenTheServerDiesBeforeTheTurn(t *testing.T) {
 		s.threadID = "thread-2"
 		return s, nil
 	}
-	var events []contracts.BackendEvent
-	got, err := r.Respond(context.Background(), contracts.Prompt{Content: "hi"}, func(e contracts.BackendEvent) { events = append(events, e) })
+	var events []backend.Event
+	got, err := r.Respond(context.Background(), contracts.Prompt{Content: "hi"}, func(e backend.Event) { events = append(events, e) })
 	if err != nil {
 		t.Fatal(err)
 	}

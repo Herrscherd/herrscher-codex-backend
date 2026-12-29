@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 type approver struct {
@@ -24,7 +25,7 @@ type approver struct {
 }
 
 func newApprover(look func(string) string) *approver {
-	gate := contracts.ApprovalsFromEnv(look)
+	gate := backend.ApprovalsFromEnv(look)
 	if !gate.Gated {
 		return nil
 	}

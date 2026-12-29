@@ -8,11 +8,11 @@ import (
 	"testing"
 
 	"github.com/Herrscherd/herrscher-backend-kit/workspace"
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 func TestWorkspaceWritesNoAgentsFileWithoutInstructions(t *testing.T) {
-	dir := prepareWorkspaceIn(t, contracts.Workspace{})
+	dir := prepareWorkspaceIn(t, backend.Workspace{})
 	if _, err := os.Stat(filepath.Join(dir, workspace.AgentsFile)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("%s written for a workspace without instructions: %v", workspace.AgentsFile, err)
 	}

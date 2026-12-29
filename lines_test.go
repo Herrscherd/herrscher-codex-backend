@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 func TestReadExecAnswer(t *testing.T) {
@@ -115,7 +116,7 @@ func TestRespondDropsTheSessionThatWroteALineTooLong(t *testing.T) {
 func TestCompactDropsTheSessionThatWroteALineTooLong(t *testing.T) {
 	peer := newCompactPeer(t, answerCompaction(agentText("turn-1", strings.Repeat("x", maxLineBytes))))
 	r := compactingResponder(peer)
-	if _, err := r.Compact(t.Context(), contracts.CompactRequest{}, nil); !errors.Is(err, errLineTooLong) {
+	if _, err := r.Compact(t.Context(), backend.CompactRequest{}, nil); !errors.Is(err, errLineTooLong) {
 		t.Fatalf("err = %v, want errLineTooLong", err)
 	}
 	if r.sess != nil {

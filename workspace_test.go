@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/Herrscherd/herrscher-backend-kit/workspace"
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
-func prepareWorkspaceIn(t *testing.T, session contracts.Workspace) string {
+func prepareWorkspaceIn(t *testing.T, session backend.Workspace) string {
 	t.Helper()
 	dir := t.TempDir()
 	session.Dir = dir
@@ -39,8 +39,8 @@ func stringPointer(value string) *string {
 }
 
 func TestWorkspaceWritesCodexConfigForCommandServers(t *testing.T) {
-	dir := prepareWorkspaceIn(t, contracts.Workspace{
-		Servers: []contracts.MCPServer{
+	dir := prepareWorkspaceIn(t, backend.Workspace{
+		Servers: []backend.MCPServer{
 			{Name: "docs", Command: "npx", Args: []string{"-y", "docs-mcp"}, Env: map[string]string{"TOKEN": "abc", "A_B": "1"}},
 			{Name: "off", Command: "/usr/bin/off", Disabled: true},
 			{Name: "fs", Command: "/usr/bin/fs"},
@@ -62,8 +62,8 @@ func TestWorkspaceWritesCodexConfigForCommandServers(t *testing.T) {
 }
 
 func TestWorkspaceForwardsNamedEnvironmentToCommandServer(t *testing.T) {
-	dir := prepareWorkspaceIn(t, contracts.Workspace{
-		Servers: []contracts.MCPServer{
+	dir := prepareWorkspaceIn(t, backend.Workspace{
+		Servers: []backend.MCPServer{
 			{Name: "relay", Command: "/usr/bin/herrscher", Args: []string{"mcp", "relay", "docs", "https://x"}, EnvForward: []string{"HERRSCHER_SESSION", "HERRSCHER_SESSION_TOKEN"}},
 		},
 	})
@@ -77,8 +77,8 @@ func TestWorkspaceForwardsNamedEnvironmentToCommandServer(t *testing.T) {
 }
 
 func TestWorkspaceGivesACommandServerItsToolTimeoutInWholeSeconds(t *testing.T) {
-	dir := prepareWorkspaceIn(t, contracts.Workspace{
-		Servers: []contracts.MCPServer{
+	dir := prepareWorkspaceIn(t, backend.Workspace{
+		Servers: []backend.MCPServer{
 			{Name: "slow", Command: "/usr/bin/slow", ToolTimeout: 35 * time.Minute},
 			{Name: "brief", Command: "/usr/bin/brief", ToolTimeout: 1500 * time.Millisecond},
 		},
@@ -96,8 +96,8 @@ func TestWorkspaceGivesACommandServerItsToolTimeoutInWholeSeconds(t *testing.T) 
 }
 
 func TestWorkspaceEscapesTOMLValues(t *testing.T) {
-	dir := prepareWorkspaceIn(t, contracts.Workspace{
-		Servers: []contracts.MCPServer{{
+	dir := prepareWorkspaceIn(t, backend.Workspace{
+		Servers: []backend.MCPServer{{
 			Name:    "a.b",
 			Command: "say \"hi\"\n",
 			Args:    []string{"x\ty"},
@@ -116,41 +116,41 @@ func TestWorkspaceEscapesTOMLValues(t *testing.T) {
 }
 
 func TestWorkspaceWritesEmptyConfigWithoutServers(t *testing.T) {
-	dir := prepareWorkspaceIn(t, contracts.Workspace{})
+	dir := prepareWorkspaceIn(t, backend.Workspace{})
 	if got := readWorkspaceFile(t, dir, ".codex/config.toml"); got != "" {
 		t.Fatalf("config.toml = %q, want empty", got)
 	}
 }
 
-func urlAndCommandServers() []contracts.MCPServer {
-	return []contracts.MCPServer{
+func urlAndCommandServers() []backend.MCPServer {
+	return []backend.MCPServer{
 		{Name: "remote", URL: "https://example.test/mcp"},
 		{Name: "docs", Command: "docs-mcp"},
 	}
 }
 
 func TestWorkspaceRefusesAURLServerTheHostRequires(t *testing.T) {
-	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), contracts.Workspace{
+	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), backend.Workspace{
 		Dir:            t.TempDir(),
 		RequireServers: true,
 		Servers:        urlAndCommandServers(),
 	})
-	refused, ok := errors.AsType[*contracts.UnsupportedServerError](err)
+	refused, ok := errors.AsType[*backend.UnsupportedServerError](err)
 	if !ok || refused.Server != "remote" || refused.Transport != "http" || refused.Backend != "Codex" {
 		t.Fatalf("err = %v, want the unsupported server named", err)
 	}
 }
 
 func TestWorkspaceLeavesOutAURLServerTheHostDoesNotRequire(t *testing.T) {
-	dir := prepareWorkspaceIn(t, contracts.Workspace{Servers: urlAndCommandServers()})
+	dir := prepareWorkspaceIn(t, backend.Workspace{Servers: urlAndCommandServers()})
 	if got, want := readWorkspaceFile(t, dir, ".codex/config.toml"), "[mcp_servers.docs]\ncommand = \"docs-mcp\"\n"; got != want {
 		t.Fatalf("config.toml = %q, want %q", got, want)
 	}
 }
 
 func TestWorkspaceIgnoresDisabledURLServer(t *testing.T) {
-	dir := prepareWorkspaceIn(t, contracts.Workspace{
-		Servers: []contracts.MCPServer{{Name: "remote", URL: "https://example.test/mcp", Disabled: true}},
+	dir := prepareWorkspaceIn(t, backend.Workspace{
+		Servers: []backend.MCPServer{{Name: "remote", URL: "https://example.test/mcp", Disabled: true}},
 	})
 	if got := readWorkspaceFile(t, dir, ".codex/config.toml"); got != "" {
 		t.Fatalf("config.toml = %q, want empty", got)
@@ -158,9 +158,9 @@ func TestWorkspaceIgnoresDisabledURLServer(t *testing.T) {
 }
 
 func TestWorkspaceRefusesServerWithoutCommand(t *testing.T) {
-	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), contracts.Workspace{
+	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), backend.Workspace{
 		Dir:     t.TempDir(),
-		Servers: []contracts.MCPServer{{Name: "empty"}},
+		Servers: []backend.MCPServer{{Name: "empty"}},
 	})
 	if !errors.Is(err, ErrWorkspaceServer) {
 		t.Fatalf("err = %v, want ErrWorkspaceServer", err)
@@ -168,8 +168,8 @@ func TestWorkspaceRefusesServerWithoutCommand(t *testing.T) {
 }
 
 func TestWorkspaceAgentsIsPersonaWithoutUserNotes(t *testing.T) {
-	dir := prepareWorkspaceIn(t, contracts.Workspace{
-		Instructions: contracts.Instructions{Persona: "Tu es Herrscher."},
+	dir := prepareWorkspaceIn(t, backend.Workspace{
+		Instructions: backend.Instructions{Persona: "Tu es Herrscher."},
 	})
 	if got := readWorkspaceFile(t, dir, "AGENTS.md"); got != "Tu es Herrscher." {
 		t.Fatalf("AGENTS.md = %q, want the persona alone", got)
@@ -177,8 +177,8 @@ func TestWorkspaceAgentsIsPersonaWithoutUserNotes(t *testing.T) {
 }
 
 func TestWorkspaceAgentsAppendsUserNotes(t *testing.T) {
-	dir := prepareWorkspaceIn(t, contracts.Workspace{
-		Instructions: contracts.Instructions{Persona: "Tu es Herrscher.", User: stringPointer("Shan aime le vert.")},
+	dir := prepareWorkspaceIn(t, backend.Workspace{
+		Instructions: backend.Instructions{Persona: "Tu es Herrscher.", User: stringPointer("Shan aime le vert.")},
 	})
 	want := "Tu es Herrscher.\n\n# User\n\nShan aime le vert."
 	if got := readWorkspaceFile(t, dir, "AGENTS.md"); got != want {
@@ -187,8 +187,8 @@ func TestWorkspaceAgentsAppendsUserNotes(t *testing.T) {
 }
 
 func TestWorkspaceAgentsKeepsEmptyUserNotes(t *testing.T) {
-	dir := prepareWorkspaceIn(t, contracts.Workspace{
-		Instructions: contracts.Instructions{Persona: "Tu es Herrscher.", User: stringPointer("")},
+	dir := prepareWorkspaceIn(t, backend.Workspace{
+		Instructions: backend.Instructions{Persona: "Tu es Herrscher.", User: stringPointer("")},
 	})
 	want := "Tu es Herrscher.\n\n# User\n\n"
 	if got := readWorkspaceFile(t, dir, "AGENTS.md"); got != want {
@@ -197,9 +197,9 @@ func TestWorkspaceAgentsKeepsEmptyUserNotes(t *testing.T) {
 }
 
 func TestWorkspaceRewriteIsIdempotent(t *testing.T) {
-	session := contracts.Workspace{
-		Servers:      []contracts.MCPServer{{Name: "docs", Command: "npx"}},
-		Instructions: contracts.Instructions{Persona: "Tu es Herrscher.", User: stringPointer("notes")},
+	session := backend.Workspace{
+		Servers:      []backend.MCPServer{{Name: "docs", Command: "npx"}},
+		Instructions: backend.Instructions{Persona: "Tu es Herrscher.", User: stringPointer("notes")},
 	}
 	dir := prepareWorkspaceIn(t, session)
 	first := readWorkspaceFile(t, dir, ".codex/config.toml") + readWorkspaceFile(t, dir, "AGENTS.md")
@@ -221,7 +221,7 @@ func TestWorkspaceReportsAgentsWriteFailure(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "AGENTS.md"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), contracts.Workspace{Dir: dir, Instructions: contracts.Instructions{Persona: "Tu es Rho."}})
+	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), backend.Workspace{Dir: dir, Instructions: backend.Instructions{Persona: "Tu es Rho."}})
 	if !errors.Is(err, workspace.ErrNotRegular) {
 		t.Fatalf("err = %v, want workspace.ErrNotRegular", err)
 	}
@@ -235,9 +235,9 @@ func TestWorkspaceReportsConfigWriteFailure(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".codex"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), contracts.Workspace{
+	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), backend.Workspace{
 		Dir:     dir,
-		Servers: []contracts.MCPServer{{Name: "docs", Command: "npx"}},
+		Servers: []backend.MCPServer{{Name: "docs", Command: "npx"}},
 	})
 	if err == nil || !strings.Contains(err.Error(), "codex config:") {
 		t.Fatalf("err = %v, want the config step named", err)
@@ -245,7 +245,7 @@ func TestWorkspaceReportsConfigWriteFailure(t *testing.T) {
 }
 
 func TestWorkspaceRequiresDirectory(t *testing.T) {
-	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), contracts.Workspace{})
+	err := (workspacePreparer{}).PrepareWorkspace(context.Background(), backend.Workspace{})
 	if !errors.Is(err, workspace.ErrNoDirectory) {
 		t.Fatalf("err = %v, want workspace.ErrNoDirectory", err)
 	}

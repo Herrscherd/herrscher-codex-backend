@@ -15,6 +15,7 @@ import (
 
 	"github.com/Herrscherd/herrscher-backend-kit/child"
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 const (
@@ -72,7 +73,7 @@ type reasoningOption struct {
 	ReasoningEffort string `json:"reasoningEffort"`
 }
 
-func discover(ctx context.Context, access contracts.DiscoveryAccess) ([]contracts.ModelSpec, error) {
+func discover(ctx context.Context, access plugin.DiscoveryAccess) ([]contracts.ModelSpec, error) {
 	if !access.Policy.Allows(contracts.RouteNative) {
 		return nil, nil
 	}
@@ -102,7 +103,7 @@ func listAppServerModels(ctx context.Context, command string, env []string) ([]c
 		return nil, err
 	}
 	if login.isSignedOut() {
-		return nil, contracts.ErrSignedOut
+		return nil, plugin.ErrSignedOut
 	}
 	return models, nil
 }

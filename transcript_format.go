@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 const (
@@ -33,7 +33,7 @@ func (transcriptFormat) Dir(profileDir string) (string, bool) {
 	return filepath.Join(profileDir, codexSessionsDir), true
 }
 
-func (transcriptFormat) NewReader(string) contracts.TranscriptReader {
+func (transcriptFormat) NewReader(string) backend.TranscriptReader {
 	return &transcriptReader{}
 }
 
@@ -91,7 +91,7 @@ type codexTokens struct {
 	Total      int64 `json:"total_tokens"`
 }
 
-func (r *transcriptReader) Line(line []byte, emit func(contracts.TokenEvent)) {
+func (r *transcriptReader) Line(line []byte, emit func(backend.TokenEvent)) {
 	if !slices.ContainsFunc(codexMarks(), func(mark string) bool { return bytes.Contains(line, []byte(mark)) }) {
 		return
 	}
@@ -119,7 +119,7 @@ func (r *transcriptReader) State() ([]byte, error) {
 func (r *transcriptReader) Restore(state []byte) error {
 	var restored transcriptReader
 	if err := json.Unmarshal(state, &restored); err != nil {
-		return fmt.Errorf("%w: %w", contracts.ErrTranscriptState, err)
+		return fmt.Errorf("%w: %w", backend.ErrTranscriptState, err)
 	}
 	*r = restored
 	return nil
@@ -147,7 +147,7 @@ func spawnedBy(raw json.RawMessage) string {
 	return source.Subagent.Spawn.Parent
 }
 
-func (r *transcriptReader) count(when time.Time, info codexInfo, emit func(contracts.TokenEvent)) {
+func (r *transcriptReader) count(when time.Time, info codexInfo, emit func(backend.TokenEvent)) {
 	if r.Model == "" || when.IsZero() {
 		return
 	}
@@ -172,7 +172,7 @@ func (r *transcriptReader) count(when time.Time, info codexInfo, emit func(contr
 		return
 	}
 	r.LastSeen = last
-	emit(contracts.TokenEvent{
+	emit(backend.TokenEvent{
 		At:          when,
 		Session:     r.Session,
 		Model:       r.Model,

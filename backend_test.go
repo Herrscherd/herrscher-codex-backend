@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 func TestNewBackendSelection(t *testing.T) {
@@ -86,7 +87,7 @@ func TestExecArgsApproveOnlyHostMCPForNonInteractiveTurns(t *testing.T) {
 	}
 }
 
-func mustBackend(t *testing.T, c Config) contracts.Backend {
+func mustBackend(t *testing.T, c Config) backend.Backend {
 	t.Helper()
 	b, err := NewBackend(context.Background(), c)
 	if err != nil {

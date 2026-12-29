@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/backend"
 )
 
 func writeCodexConfig(t *testing.T, dir, content string) {
@@ -71,7 +71,7 @@ func TestSelfToolsArgsOnlyNameAServerCodexWillKnow(t *testing.T) {
 
 func TestSelfToolsArgsCarryWhatThePreparedWorkspaceDeclares(t *testing.T) {
 	dir := t.TempDir()
-	prepared := contracts.Workspace{Dir: dir, Servers: []contracts.MCPServer{{
+	prepared := backend.Workspace{Dir: dir, Servers: []backend.MCPServer{{
 		Name: selfToolsName, Command: thisProgram(t), Args: []string{selfToolsVerb}, EnvForward: []string{"HERRSCHER_SESSION", "HOME"}, ToolTimeout: 2100e9,
 	}}}
 	if err := (workspacePreparer{}).PrepareWorkspace(context.Background(), prepared); err != nil {
