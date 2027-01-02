@@ -14,7 +14,8 @@ import (
 
 const (
 	selfToolsName      = "herrscher"
-	selfToolsTable     = "mcp_servers." + selfToolsName
+	mcpServersTable    = "mcp_servers"
+	selfToolsTable     = mcpServersTable + "." + selfToolsName
 	selfToolsVerb      = "mcp"
 	commandSetting     = "command"
 	urlSetting         = "url"
