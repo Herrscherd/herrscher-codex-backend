@@ -24,7 +24,7 @@ func (c *turnCollector) finishCommand(item threadItem) {
 	if !finished {
 		return
 	}
-	c.emitToolDone(item, toolCommand, state, reason)
+	c.emitToolDone(item, state, reason)
 }
 
 func commandOutcome(item threadItem) (contracts.ToolCallState, string, bool) {
@@ -61,8 +61,9 @@ func (c *turnCollector) emitToolStart(item threadItem, tool, detail, command str
 	c.emit(event)
 }
 
-func (c *turnCollector) emitToolDone(item threadItem, tool string, state contracts.ToolCallState, reason string) {
-	if _, isOpen := c.calls.Finish(item.id); !isOpen {
+func (c *turnCollector) emitToolDone(item threadItem, state contracts.ToolCallState, reason string) {
+	tool, isOpen := c.calls.Finish(item.id)
+	if !isOpen {
 		return
 	}
 	c.emit(backend.Event{
