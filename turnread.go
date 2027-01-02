@@ -294,6 +294,10 @@ func (c *turnCollector) observeStarted(item threadItem) {
 		c.startCommand(item)
 		return
 	}
+	if item.kind == itemMCPTool {
+		c.startMCPTool(item)
+		return
+	}
 	if item.kind == itemFileChange {
 		c.announcePaths(item.id, item.changedPaths)
 		return
@@ -308,12 +312,16 @@ func (c *turnCollector) announcePaths(itemID string, paths []string) {
 func (c *turnCollector) observeCompleted(item threadItem) {
 	if c.scope.compaction {
 		if item.kind == itemCompaction {
-			c.emitToolDone(item, compactionTool, contracts.ToolCallSucceeded, "")
+			c.emitToolDone(item, contracts.ToolCallSucceeded, "")
 		}
 		return
 	}
 	if item.kind == itemCommand {
 		c.finishCommand(item)
+		return
+	}
+	if item.kind == itemMCPTool {
+		c.finishMCPTool(item)
 		return
 	}
 	c.observeItem(item)

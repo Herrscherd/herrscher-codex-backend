@@ -140,6 +140,7 @@ const (
 	itemAgentMessage
 	itemCompaction
 	itemFileChange
+	itemMCPTool
 )
 
 type threadItem struct {
@@ -150,6 +151,9 @@ type threadItem struct {
 	status       string
 	exitCode     int
 	changedPaths []string
+	server       string
+	tool         string
+	errorMessage string
 }
 
 func parseServerMessage(line []byte) (serverMessage, error) {
@@ -209,6 +213,9 @@ func parseItem(fields wireObject) threadItem {
 		status:       fields.text(fieldStatus),
 		exitCode:     fields.exitCode(),
 		changedPaths: fields.changedPaths(),
+		server:       fields.text(fieldServer),
+		tool:         fields.text(fieldTool),
+		errorMessage: fields.object(fieldError).text(fieldMessage),
 	}
 }
 
@@ -222,6 +229,8 @@ func parseItemKind(name string) itemKind {
 		return itemCompaction
 	case "fileChange":
 		return itemFileChange
+	case itemMCPToolCall:
+		return itemMCPTool
 	}
 	return itemOther
 }
