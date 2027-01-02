@@ -60,5 +60,10 @@ func backendDeclaration() *backend.Declaration {
 			Overwritten: []string{workspace.AgentsFile},
 			IgnoredDirs: []string{codexDirName},
 		},
+		MCPFiles: backend.MCPFilesDeclaration{
+			User:     workspaceConfigRelative,
+			Worktree: workspaceConfigRelative,
+			Section:  mcpServersTable,
+		},
 	}
 }

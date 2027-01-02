@@ -261,3 +261,11 @@ func TestDeclarationOwnsTheWorkspaceFiles(t *testing.T) {
 		t.Fatalf("Owned.Worktree = %v, want %v", declaration.Owned.Worktree, want)
 	}
 }
+
+func TestDeclaredMCPFileHoldsTheServersUnderTheDeclaredSection(t *testing.T) {
+	declared := backendDeclaration().MCPFiles
+	dir := prepareWorkspaceIn(t, backend.Workspace{Servers: []backend.MCPServer{{Name: "docs", Command: "docs-mcp"}}})
+	if raw := readWorkspaceFile(t, dir, declared.Worktree); !strings.Contains(raw, declared.Section) || !strings.Contains(raw, "docs-mcp") {
+		t.Fatalf("%s =\n%s\nwant docs-mcp under %s", declared.Worktree, raw, declared.Section)
+	}
+}
