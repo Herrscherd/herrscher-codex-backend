@@ -82,14 +82,22 @@ under the same `ID`, with `Tool` and `Detail` left empty on the event:
 - Any other status at the end, such as `inProgress`: the start only, with no
   finish.
 
+An MCP tool call is an item of type `mcpToolCall`. Its tool call is named
+`mcp__<server>__<tool>`, from the item's `server` and `tool`, with `Detail` and
+`Command` left empty: its `arguments` never leave the backend. `completed` ends it
+`succeeded`. `failed` ends it `failed`, with `Error` set to the first non-blank
+line of the item's `error.message`, at most 200 characters with an ellipsis when
+cut, or to `tool call failed` when that line is empty. `inProgress` at the end is
+the start only. An item whose `server` or `tool` is empty emits nothing.
+
 A command whose start has an empty `command` text emits no start, so its finish
 finds no open call and emits nothing. A finish closes the call its id opened,
 whether or not its item still carries the command text.
 
 `Error` never carries the command output. An item with no id emits its start as
 a `tool` event without a `ToolCall`, and no finish. The protocol has no other
-item type that this backend reports as a tool call. Every event it emits passes
-`backend.Event.ValidateToolCall`.
+item type, besides commands and MCP calls, that this backend reports as a tool
+call. Every event it emits passes `backend.Event.ValidateToolCall`.
 
 Each turn keeps two sets of ids, dropped when the turn ends, so nothing carries
 over to the next turn or to a reset:

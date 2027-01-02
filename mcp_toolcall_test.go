@@ -35,7 +35,8 @@ func mcpError(message string) map[string]any {
 }
 
 func TestMCPStartCarriesTheCanonicalNameAndNoDetail(t *testing.T) {
-	events := runToolTurn(t, turnScope{threadID: toolTestThread},
+	events := runToolTurn(
+		t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
 		toolItemNotice(methodItemStarted, mcpItem("mcp-1", "inProgress", "herrscher-memory", "recall", nil)),
 		toolTurnCompleted(),
@@ -54,7 +55,8 @@ func TestMCPStartCarriesTheCanonicalNameAndNoDetail(t *testing.T) {
 }
 
 func TestMCPArgumentsNeverLeaveTheBackend(t *testing.T) {
-	events := runToolTurn(t, turnScope{threadID: toolTestThread},
+	events := runToolTurn(
+		t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
 		toolItemNotice(methodItemStarted, mcpItem("mcp-2", "inProgress", "herrscher-memory", "recall", nil)),
 		toolItemNotice(methodItemCompleted, mcpItem("mcp-2", "failed", "herrscher-memory", "recall", mcpError("denied by the server"))),
@@ -72,7 +74,8 @@ func TestMCPArgumentsNeverLeaveTheBackend(t *testing.T) {
 }
 
 func TestMCPSuccessfulCallEndsAsSucceededUnderTheSameName(t *testing.T) {
-	events := runToolTurn(t, turnScope{threadID: toolTestThread},
+	events := runToolTurn(
+		t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
 		toolItemNotice(methodItemStarted, mcpItem("mcp-3", "inProgress", "herrscher-memory", "recall", nil)),
 		toolItemNotice(methodItemCompleted, mcpItem("mcp-3", "completed", "herrscher-memory", "recall", nil)),
@@ -107,7 +110,8 @@ func TestMCPFailureReasonIsTheFirstLineOfItsMessage(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			events := runToolTurn(t, turnScope{threadID: toolTestThread},
+			events := runToolTurn(
+				t, turnScope{threadID: toolTestThread},
 				toolTurnStarted(),
 				toolItemNotice(methodItemStarted, mcpItem("mcp-4", "inProgress", "herrscher-memory", "recall", nil)),
 				toolItemNotice(methodItemCompleted, mcpItem("mcp-4", "failed", "herrscher-memory", "recall", tt.message)),
@@ -128,7 +132,8 @@ func TestMCPCallWithoutServerOrToolEmitsNothing(t *testing.T) {
 		"no fields": {fieldID: "mcp-5", fieldType: "mcpToolCall", fieldStatus: "inProgress"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			events := runToolTurn(t, turnScope{threadID: toolTestThread},
+			events := runToolTurn(
+				t, turnScope{threadID: toolTestThread},
 				toolTurnStarted(),
 				toolItemNotice(methodItemStarted, start),
 				toolItemNotice(methodItemCompleted, map[string]any{fieldID: "mcp-5", fieldType: "mcpToolCall", fieldStatus: "completed"}),
@@ -142,7 +147,8 @@ func TestMCPCallWithoutServerOrToolEmitsNothing(t *testing.T) {
 }
 
 func TestMCPCallStillInProgressAtItsEndEmitsTheStartOnly(t *testing.T) {
-	events := runToolTurn(t, turnScope{threadID: toolTestThread},
+	events := runToolTurn(
+		t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
 		toolItemNotice(methodItemStarted, mcpItem("mcp-6", "inProgress", "herrscher-memory", "recall", nil)),
 		toolItemNotice(methodItemCompleted, mcpItem("mcp-6", "inProgress", "herrscher-memory", "recall", nil)),
@@ -154,7 +160,8 @@ func TestMCPCallStillInProgressAtItsEndEmitsTheStartOnly(t *testing.T) {
 }
 
 func TestMCPFinishUsesTheNameOfItsStartWhenTheFinishNamesAnotherServer(t *testing.T) {
-	events := runToolTurn(t, turnScope{threadID: toolTestThread},
+	events := runToolTurn(
+		t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
 		toolItemNotice(methodItemStarted, mcpItem("mcp-7", "inProgress", "herrscher-memory", "recall", nil)),
 		toolItemNotice(methodItemCompleted, mcpItem("mcp-7", "completed", "", "", nil)),
@@ -172,7 +179,8 @@ func TestMCPItemKindIsRecognised(t *testing.T) {
 }
 
 func TestCommandStillEndsUnderItsOwnName(t *testing.T) {
-	events := runToolTurn(t, turnScope{threadID: toolTestThread},
+	events := runToolTurn(
+		t, turnScope{threadID: toolTestThread},
 		toolTurnStarted(),
 		toolItemNotice(methodItemStarted, commandItem("call-cmd", "inProgress", "ls", nil)),
 		toolItemNotice(methodItemCompleted, commandItem("call-cmd", "completed", "ls", 0)),
